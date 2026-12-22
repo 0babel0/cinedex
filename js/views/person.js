@@ -23,18 +23,20 @@ export async function render({ params, back }) {
     return page;
   }
 
-  Promise.all([getPerson(personId, { language: tmdbLang() }), itemIds()])
+  const load = () => Promise.all([getPerson(personId, { language: tmdbLang() }), itemIds()])
     .then(([person, mine]) => { body.replaceChildren(); append(body, content(person, mine)); })
     .catch((err) => {
       console.error(err);
-      body.replaceChildren(h('div', { class: 'empty' }, h('p', { text: errorText(err) })));
+      body.replaceChildren(h('div', { class: 'empty' }, h('p', { text: errorText(err) }),
+        h('button', { type: 'button', class: 'btn', text: t('detail.retry'), onClick: load })));
     });
+  load();
   return page;
 }
 
 function content(person, mine) {
   const loc = lang() === 'fr' ? 'fr-FR' : 'en-US';
-  const fmt = (d) => new Date(d).toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric' });
+  const fmt = (d) => new Date(d).toLocaleDateString(loc, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   const life = person.birthday
     ? (person.deathday ? `${fmt(person.birthday)} – ${fmt(person.deathday)}` : t('person.born', { date: fmt(person.birthday) }))
     : '';

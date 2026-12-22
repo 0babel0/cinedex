@@ -9,6 +9,7 @@ const STRINGS = {
     'app.updateReady': 'Nouvelle version disponible.',
     'app.reload': 'Recharger',
     'app.dbError': 'Stockage local indisponible. Navigation privée ?',
+    'app.loadError': 'La page n’a pas pu se charger.',
 
     'nav.add': 'Ajouter',
     'nav.list': 'Ma liste',
@@ -60,6 +61,7 @@ const STRINGS = {
     'series.dropped': 'Abandonnée',
 
     'err.offline': 'Pas de connexion. La recherche nécessite le réseau.',
+    'err.timeout': 'TMDB ne répond pas. Réessayez.',
     'err.badkey': 'Clé TMDB refusée. Vérifiez-la dans les paramètres.',
     'err.notfound': 'Introuvable sur TMDB.',
     'err.http': 'Erreur TMDB ({status}). Réessayez plus tard.',
@@ -99,6 +101,7 @@ const STRINGS = {
     'item.watches': 'Visionnages',
     'item.noWatches': 'Aucune date.',
     'item.addWatch': 'Ajouter un visionnage',
+    'item.watchDate': 'Date de visionnage',
     'item.removeWatch': 'Retirer',
     'item.saved': 'Enregistré',
     'item.delete': 'Supprimer',
@@ -217,6 +220,7 @@ const STRINGS = {
     'app.updateReady': 'A new version is available.',
     'app.reload': 'Reload',
     'app.dbError': 'Local storage unavailable. Private browsing?',
+    'app.loadError': 'This page could not be loaded.',
 
     'nav.add': 'Add',
     'nav.list': 'My list',
@@ -268,6 +272,7 @@ const STRINGS = {
     'series.dropped': 'Dropped',
 
     'err.offline': 'No connection. Search needs the network.',
+    'err.timeout': 'TMDB is not responding. Try again.',
     'err.badkey': 'TMDB key rejected. Check it in settings.',
     'err.notfound': 'Not found on TMDB.',
     'err.http': 'TMDB error ({status}). Try again later.',
@@ -307,6 +312,7 @@ const STRINGS = {
     'item.watches': 'Viewings',
     'item.noWatches': 'No date.',
     'item.addWatch': 'Add a viewing',
+    'item.watchDate': 'Watch date',
     'item.removeWatch': 'Remove',
     'item.saved': 'Saved',
     'item.delete': 'Delete',
@@ -462,6 +468,7 @@ export function applyI18n(root = document) {
 export function errorText(err) {
   switch (err?.kind) {
     case 'offline': return t('err.offline');
+    case 'timeout': return t('err.timeout');
     case 'badkey': return t('err.badkey');
     case 'nokey': return t('add.needKey');
     case 'notfound': return t('err.notfound');

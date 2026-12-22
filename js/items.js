@@ -90,13 +90,13 @@ export function normalizeTag(raw, known = []) {
 }
 
 /** Merges a patch into an existing entry and bumps updatedAt. */
-export async function updateItem(id, patch) {
-  const existing = await getItem(id);
-  if (!existing) throw new Error(`No item ${id}`);
-  const item = { ...existing, ...patch, id, updatedAt: new Date().toISOString() };
-  item.watches = [...new Set(item.watches || [])].sort();
-  await db.put('items', item);
-  return item;
+export function updateItem(id, patch) {
+  return db.update('items', id, (existing) => {
+    if (!existing) throw new Error(`No item ${id}`);
+    const item = { ...existing, ...patch, id, updatedAt: new Date().toISOString() };
+    item.watches = [...new Set(item.watches || [])].sort();
+    return item;
+  });
 }
 
 export async function deleteItem(id) {

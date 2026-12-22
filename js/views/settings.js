@@ -76,7 +76,7 @@ function keySection() {
       setStatus(t('settings.keyOk', { type }), 'ok');
       toast(t('settings.keyOk', { type }));
     } catch (err) {
-      if (err.kind === 'offline') {
+      if (err.kind === 'offline' || err.kind === 'timeout') {
         await setSetting('tmdbKey', key);
         setStatus(t('settings.keySavedOffline'), 'warn');
       } else if (err.kind === 'badkey') {

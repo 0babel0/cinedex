@@ -6,9 +6,9 @@ import { t, tmdbLang, errorText } from '../i18n.js';
 import { getSetting } from '../settings.js';
 import { getDetails, fetchPoster, posterUrl } from '../tmdb.js';
 import { getItem, allTags, saveFromTmdb, today } from '../items.js';
-import { setPoster } from '../posters.js';
+import { setPoster, fetchMissingPosters } from '../posters.js';
 import { h, toast } from '../ui.js';
-import { goBack, canGoBack } from '../nav.js';
+import { goBack, canGoBack, replaceRoute } from '../nav.js';
 import { ratingInput, tagInput } from '../components.js';
 import { header, field, skeleton, seriesInputs, sheetHead } from './sheet.js';
 
@@ -20,7 +20,7 @@ export async function render({ params, query }) {
   const id = `${type}:${tmdbId}`;
 
   if (await getItem(id)) {
-    location.replace(`#/item/${encodeURIComponent(id)}`);
+    replaceRoute(`#/item/${encodeURIComponent(id)}`);
     return h('div');
   }
 
@@ -54,16 +54,19 @@ async function load(type, tmdbId, page, body) {
     allTags(),
   ]);
 
-  // Download the poster once and keep the Blob for saving.
-  let poster = null;
-  if (meta.posterPath) {
-    try { poster = await fetchPoster(meta.posterPath); } catch { poster = null; }
-  }
-  if (posterObjectUrl) URL.revokeObjectURL(posterObjectUrl);
-  posterObjectUrl = poster ? URL.createObjectURL(poster) : null;
-
+  // The poster is downloaded once and its Blob kept for saving. The sheet doesn't wait for it.
+  const poster = meta.posterPath ? fetchPoster(meta.posterPath).catch(() => null) : Promise.resolve(null);
+  const top = header(meta, null);
   page.querySelector('.page-head').replaceWith(sheetHead('#/add', meta));
-  body.replaceChildren(header(meta, posterObjectUrl || posterUrl(meta.posterPath)), form(meta, knownTags, poster));
+  body.replaceChildren(top, form(meta, knownTags, poster));
+
+  if (!meta.posterPath) return;
+  poster.then((blob) => {
+    if (!top.isConnected) return; // the user already left
+    if (posterObjectUrl) URL.revokeObjectURL(posterObjectUrl);
+    posterObjectUrl = blob ? URL.createObjectURL(blob) : null;
+    top.replaceWith(header(meta, posterObjectUrl || posterUrl(meta.posterPath)));
+  });
 }
 
 /** Card for a shared link opened without a TMDB key: what the link carries, plus how to get Cinedex. */
@@ -95,7 +98,7 @@ function form(meta, knownTags, poster) {
   const isTv = meta.type === 'tv';
 
   const rating = ratingInput(null);
-  const date = h('input', { class: 'field', type: 'date', id: 'watch-date', max: today(), required: true });
+  const date = h('input', { class: 'field', type: 'date', id: 'watch-date', min: '1888-01-01', max: today(), required: true });
   date.value = today();
   const notes = h('textarea', { class: 'field', id: 'notes', rows: 3, placeholder: t('form.notesPlaceholder') });
   const tags = tagInput([], knownTags);
@@ -115,13 +118,16 @@ function form(meta, knownTags, poster) {
     if (status === 'watched' && !date.checkValidity()) { date.reportValidity(); return; }
     button.disabled = true;
     try {
-      await saveFromTmdb(meta, collect(status), poster);
-      if (poster) setPoster(meta.id, poster);
+      // Give a poster still downloading a moment; otherwise it is fetched again in the background.
+      const blob = await Promise.race([poster, new Promise((r) => setTimeout(r, 2000, null))]);
+      await saveFromTmdb(meta, collect(status), blob);
+      if (blob) setPoster(meta.id, blob);
+      else fetchMissingPosters().catch(() => {});
       toast(t(status === 'watchlist' ? 'detail.savedWatchlist' : 'detail.savedWatched', { title: meta.title }));
       // Opened from a search: back to it, to chain additions. Opened directly (shared link):
       // go where the title now lives.
       if (canGoBack()) goBack('#/add');
-      else location.replace(status === 'watchlist' ? '#/watchlist' : '#/list');
+      else replaceRoute(status === 'watchlist' ? '#/watchlist' : '#/list');
     } catch (err) {
       console.error(err);
       toast(t('detail.saveError'));

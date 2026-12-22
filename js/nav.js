@@ -23,7 +23,29 @@ export function canGoBack() {
 
 export function goBack(fallbackHash) {
   if (canGoBack()) history.back();
-  else location.replace(fallbackHash);
+  else replaceRoute(fallbackHash);
+}
+
+/**
+ * Replaces the current page without adding a history entry. Unlike location.replace(), keeps the
+ * entry's number: otherwise a page opened directly would look like it has a previous page.
+ */
+export function replaceRoute(hash) {
+  history.replaceState(history.state, '', hash);
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+}
+
+let leaveHook = null;
+
+/** Registers work to finish before the next page is rendered (e.g. saving pending edits). */
+export function onLeave(fn) {
+  leaveHook = fn;
+}
+
+export async function runLeaveHook() {
+  const fn = leaveHook;
+  leaveHook = null;
+  await fn?.();
 }
 
 const BACK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';

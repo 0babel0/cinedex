@@ -5,7 +5,7 @@ import { loadSettings, getSetting, setSetting, onSettingChange } from './setting
 import { applyI18n, t, errorText } from './i18n.js';
 import { consumeShare } from './share.js';
 import { fetchMissingPosters } from './posters.js';
-import { toast, isStandalone } from './ui.js';
+import { h, toast, isStandalone } from './ui.js';
 import * as addView from './views/add.js';
 import { setSearchQuery } from './views/add.js';
 import * as listView from './views/list.js';
@@ -14,11 +14,13 @@ import * as watchlistView from './views/watchlist.js';
 import * as settingsView from './views/settings.js';
 import * as itemView from './views/item.js';
 import * as personView from './views/person.js';
-import { trackHistory } from './nav.js';
+import { trackHistory, runLeaveHook } from './nav.js';
+import { skeleton } from './views/sheet.js';
 
 const TABS = { add: addView, list: listView, watchlist: watchlistView, stats: statsView };
 const ROUTES = { ...TABS, settings: settingsView, item: itemView, person: personView };
 const HOME = 'list';
+const RENDER_TIMEOUT = 12000;
 const TAB_ORDER = ['add', 'list', 'watchlist', 'stats']; // same order as the tab bar
 
 const viewEl = document.getElementById('view');
@@ -36,14 +38,42 @@ let adopted = null;
  */
 function parseRoute() {
   const [rawPath, rawQuery = ''] = location.hash.replace(/^#\/?/, '').split('?');
-  const [name, ...params] = rawPath.split('/').filter(Boolean).map(decodeURIComponent);
-  const route = ROUTES[name] ? name : HOME;
+  const [name, ...params] = rawPath.split('/').filter(Boolean).map(safeDecode);
+  const known = Object.hasOwn(ROUTES, name ?? '');
+  const route = known ? name : HOME;
   return {
     route,
-    params: ROUTES[name] ? params : [],
+    params: known ? params : [],
     query: new URLSearchParams(rawQuery),
-    path: [route, ...(ROUTES[name] ? params : [])].join('/'),
+    path: [route, ...(known ? params : [])].join('/'),
   };
+}
+
+/** A malformed link must not break the router. */
+function safeDecode(s) {
+  try { return decodeURIComponent(s); } catch { return s; }
+}
+
+/** Renders a page; a failure or a hang gives an error page with a way out, never a blank screen. */
+async function renderPage(route, ctx) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Rendering "${route}" timed out`)), RENDER_TIMEOUT);
+  });
+  try {
+    return await Promise.race([ROUTES[route].render(ctx), timeout]);
+  } catch (err) {
+    console.error(err);
+    return errorPage(t('app.loadError'));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function errorPage(message) {
+  return h('section', { class: 'page' }, h('div', { class: 'empty', role: 'alert' },
+    h('p', { text: message }),
+    h('button', { type: 'button', class: 'btn primary', text: t('detail.retry'), onClick: () => location.reload() })));
 }
 
 async function renderRoute({ force = false } = {}) {
@@ -69,7 +99,10 @@ async function renderRoute({ force = false } = {}) {
   const token = ++renderToken;
   const swiped = adopted?.path === path ? adopted : null;
   adopted = null;
-  const node = swiped ? swiped.node : await ROUTES[route].render({ back: lastTab, params, query });
+  // Pending edits first, so that the next page reads up-to-date data.
+  await runLeaveHook();
+  if (token !== renderToken) return;
+  const node = swiped ? swiped.node : await renderPage(route, { back: lastTab, params, query });
   if (token !== renderToken) return; // a newer navigation won the race
   viewEl.replaceChildren(node);
   viewEl.style.cssText = ''; // end of a swipe: drop the drag offset now that the new page is in
@@ -259,7 +292,10 @@ function registerServiceWorker() {
   }).catch((err) => console.warn('SW registration failed', err));
 
   let reloading = false;
+  // First visit: the worker claims a page that had none. That is not an update, don't reload.
+  let controlled = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!controlled) { controlled = true; return; }
     if (reloading) return;
     reloading = true;
     location.reload();
@@ -277,11 +313,14 @@ function dismissSplash() {
 async function start() {
   dismissSplash();
   try {
-    await openDB();
+    await openDB().catch(openDB); // the first attempt can fail right after the OS killed the app
     await loadSettings();
   } catch (err) {
     console.error(err);
-    toast(t('app.dbError'), { duration: 0 });
+    applyI18n();
+    viewEl.replaceChildren(errorPage(t('app.dbError')));
+    registerServiceWorker(); // a fix must still be able to reach the device
+    return;
   }
   applyTheme();
   applyI18n();
@@ -293,6 +332,8 @@ async function start() {
   matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
 
   window.addEventListener('hashchange', () => renderRoute());
+  // Resolving an IMDb link needs the network: show that something is happening.
+  if (location.search) viewEl.replaceChildren(h('section', { class: 'page' }, skeleton()));
   const share = await consumeShare().catch(() => null);
   if (share?.hash) history.replaceState(null, '', share.hash);
   else if (share?.error) {

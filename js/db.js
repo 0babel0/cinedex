@@ -7,11 +7,22 @@
 const DB_NAME = 'cinedex';
 const DB_VERSION = 1;
 
+const OPEN_TIMEOUT = 5000;
+
 let dbPromise = null;
 
+/**
+ * Opens (once) the database. The connection can die while the app sleeps in the background:
+ * the cached promise is dropped whenever that happens, so that the next access reopens it.
+ */
 export function openDB() {
   if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
+  const opening = new Promise((resolve, reject) => {
+    const forget = () => { if (dbPromise === opening) dbPromise = null; };
+    let settled = false;
+    const fail = (err) => { settled = true; clearTimeout(timer); forget(); reject(err); };
+    // After the OS killed the browser, open() may never answer: don't wait forever.
+    const timer = setTimeout(() => fail(new Error('IndexedDB open timed out')), OPEN_TIMEOUT);
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -23,11 +34,32 @@ export function openDB() {
       if (!db.objectStoreNames.contains('posters')) db.createObjectStore('posters');
       if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings');
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
-    req.onblocked = () => reject(new Error('IndexedDB upgrade blocked by another tab'));
+    req.onsuccess = () => {
+      const db = req.result;
+      if (settled) { db.close(); return; } // answered after the timeout
+      settled = true;
+      clearTimeout(timer);
+      db.onclose = forget; // closed by the browser
+      db.onversionchange = () => { db.close(); forget(); };
+      resolve(db);
+    };
+    req.onerror = () => fail(req.error);
+    req.onblocked = () => fail(new Error('IndexedDB upgrade blocked by another tab'));
   });
-  return dbPromise;
+  dbPromise = opening;
+  return opening;
+}
+
+/** Starts a transaction, reopening the database once if the cached connection is dead. */
+async function begin(names, mode) {
+  const db = await openDB();
+  try {
+    return db.transaction(names, mode);
+  } catch (err) {
+    if (err.name !== 'InvalidStateError') throw err;
+    dbPromise = null;
+    return (await openDB()).transaction(names, mode);
+  }
 }
 
 function promisify(req) {
@@ -37,63 +69,88 @@ function promisify(req) {
   });
 }
 
-async function store(name, mode = 'readonly') {
-  const db = await openDB();
-  return db.transaction(name, mode).objectStore(name);
+/** Resolves once the transaction is committed (a successful request alone can still be rolled back). */
+function committed(tx) {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+  });
 }
 
-export async function get(storeName, key) {
-  return promisify((await store(storeName)).get(key));
+/** Runs one read request; a connection lost midway aborts the transaction instead of hanging. */
+async function read(name, request) {
+  const tx = await begin(name, 'readonly');
+  return new Promise((resolve, reject) => {
+    tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
+    promisify(request(tx.objectStore(name))).then(resolve, reject);
+  });
 }
 
-export async function getAll(storeName) {
-  return promisify((await store(storeName)).getAll());
+export function get(storeName, key) {
+  return read(storeName, (s) => s.get(key));
 }
 
-export async function put(storeName, value, key) {
-  const s = await store(storeName, 'readwrite');
-  return promisify(key === undefined ? s.put(value) : s.put(value, key));
+export function getAll(storeName) {
+  return read(storeName, (s) => s.getAll());
 }
 
-export async function del(storeName, key) {
-  return promisify((await store(storeName, 'readwrite')).delete(key));
+export function put(storeName, value, key) {
+  return putMany([{ store: storeName, value, key }]);
+}
+
+/** Atomic read-modify-write. change(current) returns the new value. Resolves to that value. */
+export async function update(storeName, key, change) {
+  const tx = await begin(storeName, 'readwrite');
+  const done = committed(tx);
+  const s = tx.objectStore(storeName);
+  let next;
+  let failure = null;
+  const req = s.get(key);
+  req.onsuccess = () => {
+    try {
+      next = change(req.result);
+      s.put(next);
+    } catch (err) {
+      failure = err;
+      tx.abort();
+    }
+  };
+  try {
+    await done;
+  } catch (err) {
+    throw failure || err;
+  }
+  return next;
 }
 
 /** Returns all entries of a key/value store as a plain object. */
 export async function entries(storeName) {
-  const s = await store(storeName);
-  const [keys, values] = await Promise.all([promisify(s.getAllKeys()), promisify(s.getAll())]);
-  return Object.fromEntries(keys.map((k, i) => [k, values[i]]));
+  const tx = await begin(storeName, 'readonly');
+  const s = tx.objectStore(storeName);
+  const [, keyList, values] = await Promise.all([committed(tx), promisify(s.getAllKeys()), promisify(s.getAll())]);
+  return Object.fromEntries(keyList.map((k, i) => [k, values[i]]));
 }
 
-export async function keys(storeName) {
-  return promisify((await store(storeName)).getAllKeys());
+export function keys(storeName) {
+  return read(storeName, (s) => s.getAllKeys());
 }
 
 /** Writes several stores in one atomic transaction. ops: [{ store, value, key? }]. */
 export async function putMany(ops) {
-  const db = await openDB();
-  const names = [...new Set(ops.map((o) => o.store))];
-  const tx = db.transaction(names, 'readwrite');
+  const tx = await begin([...new Set(ops.map((o) => o.store))], 'readwrite');
+  const done = committed(tx);
   for (const { store: name, value, key } of ops) {
     const s = tx.objectStore(name);
     if (key === undefined) s.put(value); else s.put(value, key);
   }
-  return new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
-  });
+  return done;
 }
 
 /** Deletes keys from several stores in one transaction. ops: [{ store, key }]. */
 export async function delMany(ops) {
-  const db = await openDB();
-  const tx = db.transaction([...new Set(ops.map((o) => o.store))], 'readwrite');
+  const tx = await begin([...new Set(ops.map((o) => o.store))], 'readwrite');
+  const done = committed(tx);
   for (const { store: name, key } of ops) tx.objectStore(name).delete(key);
-  return new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-    tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
-  });
+  return done;
 }

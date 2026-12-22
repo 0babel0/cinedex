@@ -55,7 +55,16 @@ function watchlistRow(item, posters, rerender) {
     check.setAttribute('aria-checked', 'true');
     row.classList.add('done'); // tick + fade, then the list re-renders
     const before = { status: item.status, watches: item.watches, seriesStatus: item.seriesStatus };
-    await Promise.all([markWatched(item), new Promise((r) => setTimeout(r, 450))]);
+    try {
+      await Promise.all([markWatched(item), new Promise((r) => setTimeout(r, 450))]);
+    } catch (err) {
+      console.error(err);
+      check.disabled = false;
+      check.setAttribute('aria-checked', 'false');
+      row.classList.remove('done');
+      toast(t('detail.saveError'));
+      return;
+    }
     rerender();
     toast(t('stats.markedWatched', { title: item.title }), {
       duration: 6000,

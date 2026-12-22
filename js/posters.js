@@ -13,6 +13,9 @@ export function posterUrls() {
       if (blob instanceof Blob && !urls.has(id)) urls.set(id, URL.createObjectURL(blob));
     }
     return urls;
+  }).catch((err) => {
+    loaded = null; // don't cache a failure: the next page retries
+    throw err;
   });
   return loaded;
 }

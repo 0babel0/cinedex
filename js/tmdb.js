@@ -11,8 +11,30 @@ export const IMG = 'https://image.tmdb.org/t/p';
 export class TmdbError extends Error {
   constructor(kind, status, message) {
     super(message || kind);
-    this.kind = kind;     // 'nokey' | 'badkey' | 'offline' | 'http' | 'notfound'
+    this.kind = kind;     // 'nokey' | 'badkey' | 'offline' | 'timeout' | 'http' | 'notfound'
     this.status = status;
+  }
+}
+
+/**
+ * fetch + body reading, bounded in time. Without this, a connection that died while the app was
+ * in the background leaves the request pending forever (endless loading).
+ */
+async function fetchWithTimeout(url, { signal, ...options }, ms, readBody) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal?.aborted) abort();
+  signal?.addEventListener('abort', abort);
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; abort(); }, ms);
+  try {
+    return await readBody(await fetch(url, { ...options, signal: controller.signal }));
+  } catch (err) {
+    if (err instanceof TmdbError || signal?.aborted) throw err;
+    throw new TmdbError(timedOut ? 'timeout' : 'offline');
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
   }
 }
 
@@ -38,17 +60,19 @@ export async function tmdbFetch(path, params = {}, { key = getSetting('tmdbKey')
   if (type === 'v3') url.searchParams.set('api_key', key);
   else headers.Authorization = `Bearer ${key}`;
 
-  let res;
+  const request = (ms) => fetchWithTimeout(url,
+    { headers, signal, referrerPolicy: 'no-referrer', credentials: 'omit' }, ms, (res) => {
+      if (res.status === 401) throw new TmdbError('badkey', 401);
+      if (res.status === 404) throw new TmdbError('notfound', 404);
+      if (!res.ok) throw new TmdbError('http', res.status, `TMDB HTTP ${res.status}`);
+      return res.json();
+    });
   try {
-    res = await fetch(url, { headers, signal, referrerPolicy: 'no-referrer', credentials: 'omit' });
+    return await request(6000);
   } catch (err) {
-    if (err.name === 'AbortError') throw err;
-    throw new TmdbError('offline');
+    if (err.kind !== 'timeout') throw err;
+    return request(12000); // stale connection or slow network: one more try
   }
-  if (res.status === 401) throw new TmdbError('badkey', 401);
-  if (res.status === 404) throw new TmdbError('notfound', 404);
-  if (!res.ok) throw new TmdbError('http', res.status, `TMDB HTTP ${res.status}`);
-  return res.json();
 }
 
 /** Checks a key against TMDB. Resolves to its type ('v3' | 'v4'), rejects with TmdbError. */
@@ -155,11 +179,12 @@ export function posterUrl(path, size = 'w342') {
  */
 export async function fetchPoster(path, { size = 'w342', signal } = {}) {
   if (!path) return null;
-  const res = await fetch(posterUrl(path, size), {
+  return fetchWithTimeout(posterUrl(path, size), {
     signal, cache: 'reload', mode: 'cors', referrerPolicy: 'no-referrer', credentials: 'omit',
+  }, 20000, (res) => {
+    if (!res.ok) throw new TmdbError('http', res.status);
+    return res.blob();
   });
-  if (!res.ok) throw new TmdbError('http', res.status);
-  return res.blob();
 }
 
 const person = (p) => ({ id: p.id, name: p.name });

@@ -11,7 +11,7 @@ const DEBOUNCE_MS = 300;
 const MIN_CHARS = 2;
 
 // Kept across renders so coming back from a detail sheet restores the search.
-const state = { query: '', results: null, lang: null };
+const state = { query: '', results: null, searched: '', lang: null };
 
 /** Prefills the search (e.g. from a shared text that isn't a TMDB/IMDb link). */
 export function setSearchQuery(query) {
@@ -57,6 +57,7 @@ export function render(ctx) {
     controller?.abort();
     if (query.length < MIN_CHARS) {
       state.results = null;
+      results.classList.remove('loading');
       results.replaceChildren();
       showMessage(query ? '' : t('add.hint'));
       return;
@@ -66,7 +67,7 @@ export function render(ctx) {
     results.classList.add('loading');
     try {
       const list = await searchMulti(query, { language: tmdbLang(), signal });
-      Object.assign(state, { results: list, lang: tmdbLang() });
+      Object.assign(state, { results: list, searched: query, lang: tmdbLang() });
       showResults(list);
     } catch (err) {
       if (err.name === 'AbortError') return;
@@ -86,8 +87,8 @@ export function render(ctx) {
     if (e.key === 'Enter') { clearTimeout(timer); search(input.value.trim()); input.blur(); }
   });
 
-  // Restore the previous search; refetch only if the UI language changed meanwhile.
-  if (state.results && state.lang === tmdbLang()) showResults(state.results);
+  // Restore the previous search; refetch if the query or the UI language changed meanwhile.
+  if (state.results && state.lang === tmdbLang() && state.searched === state.query.trim()) showResults(state.results);
   else search(state.query.trim());
 
   const page = h('section', { class: 'page' },
