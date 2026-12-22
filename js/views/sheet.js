@@ -115,7 +115,7 @@ export function seriesInputs(seasons, initial, onChange = () => {}) {
     return Number.isFinite(n) && n > 0 ? n : null;
   };
   const notify = () => onChange({ seriesStatus: status, lastSeason: readSeason() });
-  lastSeason.addEventListener('change', notify);
+  lastSeason.addEventListener('input', notify);
 
   const nodes = [
     field(t('form.seriesStatus'), segmented('series-status',

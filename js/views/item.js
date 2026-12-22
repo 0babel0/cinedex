@@ -7,7 +7,7 @@ import { getItem, allTags, updateItem, deleteItem, today } from '../items.js';
 import { getDetails } from '../tmdb.js';
 import { posterUrl, setPoster } from '../posters.js';
 import { h, append, toast, confirmDialog } from '../ui.js';
-import { goBack } from '../nav.js';
+import { goBack, onLeave } from '../nav.js';
 import { ratingInput, tagInput } from '../components.js';
 import { header, field, formatDate, seriesInputs, sheetHead } from './sheet.js';
 
@@ -29,35 +29,52 @@ export async function render({ params, back }) {
   const rating = ratingInput(item.rating, (rating) => saver.queue({ rating }, 300));
   const notes = h('textarea', { class: 'field', id: 'notes', rows: 4, placeholder: t('form.notesPlaceholder') });
   notes.value = item.notes || '';
-  notes.addEventListener('input', () => saver.queue({ notes: notes.value.trim() }, 700));
+  notes.addEventListener('input', () => saver.queue({ notes: notes.value.trim() }, 400));
   notes.addEventListener('blur', () => saver.flush());
   const tags = tagInput(item.tags || [], knownTags, (tags) => saver.queue({ tags }));
   const series = isTv ? seriesInputs(item.seasons, item, (patch) => saver.queue(patch)) : null;
 
   // --- Watch dates ---
+  // Each date is directly editable. "Add" appends a row: today, or an empty one if today is taken.
+  let rows = watches.slice().reverse(); // most recent first; '' = date not chosen yet
   const watchList = h('ul', { class: 'watches' });
-  const setWatches = (next) => {
-    watches = [...new Set(next)].sort();
-    renderWatches();
+  const saveWatches = () => {
+    watches = [...new Set(rows.filter(Boolean))].sort();
     saver.queue({ watches });
   };
   const renderWatches = () => {
-    watchList.replaceChildren(...watches.slice().reverse().map((d) => h('li', {},
-      h('span', { text: formatDate(d) }),
-      h('button', {
-        type: 'button', class: 'icon-btn small', 'aria-label': `${t('item.removeWatch')} ${formatDate(d)}`,
-        title: t('item.removeWatch'), html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
-        onClick: () => setWatches(watches.filter((x) => x !== d)),
-      }))));
-    if (!watches.length) watchList.append(h('li', { class: 'muted', text: t('item.noWatches') }));
+    watchList.replaceChildren(...rows.map((d, i) => {
+      const input = h('input', {
+        class: 'field', type: 'date', min: '1888-01-01', max: today(), required: true, 'aria-label': t('item.watchDate'),
+      });
+      input.value = d;
+      // Rows are not re-sorted here: it would steal the focus of someone typing the date.
+      input.addEventListener('change', () => {
+        if (!input.value || !input.checkValidity()) return; // incomplete: keep the previous date
+        rows[i] = input.value;
+        saveWatches();
+      });
+      input.addEventListener('blur', () => { if (!input.checkValidity()) input.value = rows[i]; });
+      const label = d ? `${t('item.removeWatch')} ${formatDate(d)}` : t('item.removeWatch');
+      return h('li', {}, input, h('button', {
+        type: 'button', class: 'icon-btn small', 'aria-label': label, title: t('item.removeWatch'),
+        html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+        onClick: () => { rows.splice(i, 1); renderWatches(); saveWatches(); },
+      }));
+    }));
+    if (!rows.length) watchList.append(h('li', { class: 'muted', text: t('item.noWatches') }));
   };
   renderWatches();
-  const newDate = h('input', { class: 'field', type: 'date', max: today(), id: 'new-watch', 'aria-label': t('item.addWatch') });
-  newDate.value = today();
   const addWatch = h('button', { type: 'button', class: 'btn small', text: t('item.addWatch') });
   addWatch.addEventListener('click', () => {
-    if (!newDate.value || !newDate.checkValidity()) { newDate.reportValidity(); return; }
-    setWatches([...watches, newDate.value]);
+    if (!rows.includes('')) rows.unshift(rows.includes(today()) ? '' : today());
+    renderWatches();
+    saveWatches();
+    const input = watchList.querySelector('input');
+    if (!input.value) {
+      input.focus();
+      try { input.showPicker(); } catch { /* not supported: the field is focused */ }
+    }
   });
 
   // --- Watchlist → watched ---
@@ -65,7 +82,7 @@ export async function render({ params, back }) {
   const promote = h('div', { class: 'notice row spread' },
     h('span', { text: t('item.inWatchlist') }),
     h('button', { type: 'button', class: 'btn primary small', text: t('item.markWatched'), onClick: () => {
-      if (!watches.length) watches = [today()];
+      if (!watches.length) { watches = [today()]; rows = [...watches]; }
       renderWatches();
       saver.queue({
         status: 'watched', watches,
@@ -79,8 +96,7 @@ export async function render({ params, back }) {
   append(watchedSection,
     field(t('form.rating'), rating.el),
     series?.nodes,
-    field(t('item.watches'), h('div', { class: 'watch-field' },
-      watchList, h('div', { class: 'row' }, newDate, addWatch))),
+    field(t('item.watches'), h('div', { class: 'watch-field' }, watchList, addWatch)),
   );
 
   // --- Delete ---
@@ -90,7 +106,7 @@ export async function render({ params, back }) {
       confirmLabel: t('item.delete'), cancelLabel: t('item.cancel'), danger: true,
     });
     if (!ok) return;
-    saver.cancel();
+    await saver.cancel();
     await deleteItem(id);
     setPoster(id, null);
     toast(t('item.deleted', { title: item.title }));
@@ -113,6 +129,9 @@ export async function render({ params, back }) {
     h('p', { class: 'muted small center', text: t('item.addedOn', { date: formatDate(localDate(item.createdAt)) }) }),
     h('div', { class: 'center' }, del),
   );
+
+  // Leaving: commit a half-typed tag (reading the value does it), then write what's pending.
+  onLeave(() => { void tags.value; return saver.close(); });
 
   enrichHeader(item, poster, sheetTop);
   return page;
@@ -163,6 +182,7 @@ function autoSaver(id) {
       .then(() => show('item.saved', 'ok'))
       .catch((err) => {
         console.error(err);
+        pending = { ...patch, ...pending }; // kept: written with the next change
         show('detail.saveError', 'error');
         toast(t('detail.saveError'));
       });
@@ -172,12 +192,6 @@ function autoSaver(id) {
   const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
   window.addEventListener('pagehide', flush);
   document.addEventListener('visibilitychange', onHide);
-  // Leaving the editor: write what's pending and stop listening.
-  window.addEventListener('hashchange', () => {
-    flush();
-    window.removeEventListener('pagehide', flush);
-    document.removeEventListener('visibilitychange', onHide);
-  }, { once: true });
 
   return {
     indicator,
@@ -187,7 +201,14 @@ function autoSaver(id) {
       timer = setTimeout(flush, delay);
     },
     flush,
-    cancel() { clearTimeout(timer); pending = {}; },
+    /** Drops pending changes; resolves when the save in progress (if any) is done. */
+    cancel() { clearTimeout(timer); pending = {}; return chain; },
+    /** Leaving the editor: write what's pending and stop listening. */
+    close() {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onHide);
+      return flush();
+    },
   };
 }
 
