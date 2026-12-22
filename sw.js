@@ -2,7 +2,7 @@
 // TMDB requests (api/image) are never cached here: posters live in IndexedDB.
 // Bump CACHE_VERSION (and APP_VERSION in js/version.js) whenever a shell file changes.
 
-const CACHE_VERSION = 'v1.2.4';
+const CACHE_VERSION = 'v1.2.5';
 const CACHE = `cinedex-shell-${CACHE_VERSION}`;
 
 const SHELL = [
@@ -76,6 +76,7 @@ self.addEventListener('fetch', (event) => {
     // Single-page app: any navigation inside the scope gets the shell.
     event.respondWith(
       caches.match('./index.html', { cacheName: CACHE })
+        .catch(() => null) // cache storage unavailable: use the network
         .then((cached) => cached || fetch(request)),
     );
     return;
@@ -83,6 +84,7 @@ self.addEventListener('fetch', (event) => {
 
   event.respondWith(
     caches.match(request, { cacheName: CACHE, ignoreSearch: true })
+      .catch(() => null)
       .then((cached) => cached || fetch(request)),
   );
 });
