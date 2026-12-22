@@ -92,7 +92,7 @@ async function renderRoute({ force = false } = {}) {
   const prevTab = currentPath ? TAB_ORDER.indexOf(currentPath) : -1;
   const nextTab = TAB_ORDER.indexOf(path);
   const slide = prevTab >= 0 && nextTab >= 0 && prevTab !== nextTab ? (nextTab > prevTab ? 'enter-right' : 'enter-left') : 'enter';
-  if (currentPath) scrollMemory.set(currentPath, window.scrollY);
+  if (currentPath) scrollMemory.set(currentPath, viewEl.scrollTop);
   currentPath = path;
   if (TABS[route]) lastTab = route;
 
@@ -110,19 +110,21 @@ async function renderRoute({ force = false } = {}) {
   if (swiped) {
     // Already on screen at its place: no enter animation.
     viewEl.classList.remove('enter', 'enter-left', 'enter-right');
-    window.scrollTo(0, scrollMemory.get(path) || 0);
+    viewEl.scrollTop = scrollMemory.get(path) || 0;
   } else if (changed) {
     viewEl.classList.remove('enter', 'enter-left', 'enter-right');
     void viewEl.offsetWidth; // restart the enter animation
     viewEl.classList.add(slide);
     // Tabs restore their scroll position; sheets always open at the top.
-    window.scrollTo(0, TABS[route] && !params.length ? scrollMemory.get(path) || 0 : 0);
+    viewEl.scrollTop = TABS[route] && !params.length ? scrollMemory.get(path) || 0 : 0;
   }
 
   document.querySelectorAll('.tabbar a').forEach((a) => {
     if (a.dataset.route === lastTab) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
+  // Arrow / Page keys scroll the focused element: the view, unless the page focused a field.
+  if (matchMedia('(pointer: fine)').matches && !viewEl.contains(document.activeElement)) viewEl.focus({ preventScroll: true });
   document.title = TABS[route] || route === 'settings' ? `${t(`nav.${route}`)} · Cinedex` : 'Cinedex';
 }
 
@@ -245,6 +247,13 @@ function applyTheme() {
   document.querySelector('meta[name="theme-color"]').content = bg || '#0f0d13';
 }
 
+/** iOS shifts the whole document to reveal a field above the keyboard and may leave it shifted. */
+function resetShiftAfterKeyboard() {
+  document.addEventListener('focusout', () => setTimeout(() => {
+    if (!document.activeElement?.matches('input, textarea, select')) window.scrollTo(0, 0);
+  }, 50));
+}
+
 function watchConnectivity() {
   const pill = document.getElementById('offline-pill');
   const update = () => { pill.hidden = navigator.onLine; };
@@ -345,6 +354,7 @@ async function start() {
 
   watchConnectivity();
   enableTabSwipe();
+  resetShiftAfterKeyboard();
   requestPersistence();
   window.addEventListener('appinstalled', () => setTimeout(requestPersistence, 1000));
   registerServiceWorker();

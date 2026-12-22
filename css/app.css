@@ -60,11 +60,13 @@
 [hidden] { display: none !important; }
 
 /* overscroll-behavior: no pull-to-refresh in Chrome (it reloaded the app and replayed the splash). */
-html, body { overscroll-behavior-y: none; overflow-x: clip; }
+/* The document itself never scrolls, only .view does: when the page scrolls, iOS can drag the fixed
+   bars along with it (tab bar stuck in the middle of the screen). */
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 /* App feel on touch screens: no scrollbars flashing during swipes and programmatic scrolls. */
 @media (pointer: coarse) {
-  html { scrollbar-width: none; }
-  html::-webkit-scrollbar { display: none; }
+  .view { scrollbar-width: none; }
+  .view::-webkit-scrollbar { display: none; }
 }
 html { -webkit-text-size-adjust: 100%; }
 /* Reload within the same session (update, manual refresh): no splash, see boot.js. */
@@ -72,14 +74,11 @@ html { -webkit-text-size-adjust: 100%; }
 
 body {
   margin: 0;
-  min-height: 100dvh;
   background: var(--bg);
   color: var(--text);
   font: 16px/1.5 var(--font);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
-  padding-top: calc(var(--topbar-h) + env(safe-area-inset-top));
-  padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
   transition: background-color .2s ease, color .2s ease;
 }
 
@@ -155,6 +154,11 @@ body[data-route="settings"] #settings-btn { color: var(--accent); }
 
 /* ---------- Views ---------- */
 .view {
+  /* Full screen, under the translucent bars; the padding keeps the content clear of them. */
+  position: fixed; inset: 0;
+  padding-top: calc(var(--topbar-h) + env(safe-area-inset-top));
+  padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  overflow: hidden auto; overscroll-behavior: none;
   outline: none;
   /* Horizontal gestures belong to the tab swipe; vertical scrolling and zoom stay native. */
   touch-action: pan-y pinch-zoom;
@@ -347,7 +351,7 @@ input[type="date"].field { width: auto; min-width: 11.5em; max-width: 100%; just
 
 .actions {
   position: sticky; z-index: 3;
-  bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 8px);
+  bottom: 8px; /* the padding of .view already clears the tab bar */
   display: flex; gap: 10px; justify-content: flex-end;
   margin-top: 16px; padding: 10px; border-radius: 16px;
   background: color-mix(in srgb, var(--surface) 88%, transparent);
