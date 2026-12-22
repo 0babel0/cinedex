@@ -34,14 +34,15 @@ export function ratingInput(initial = null, onChange = () => {}) {
   });
 
   const set = (v, notify = true) => {
+    const before = value;
     value = v === null ? null : Math.min(5, Math.max(0.5, Math.round(v * 2) / 2));
     // Half-star steps sit exactly on star halves: each star is 20% of the width.
     fill.style.width = `${(value || 0) * 20}%`;
     stars.setAttribute('aria-valuenow', value ?? 0);
     stars.setAttribute('aria-valuetext', formatRating(value));
     label.textContent = formatRating(value);
-    clear.hidden = value === null;
-    if (notify) onChange(value);
+    clear.classList.toggle('invisible', value === null); // keeps its place: no layout shift
+    if (notify && value !== before) onChange(value);
   };
 
   const valueAt = (clientX) => {
@@ -52,20 +53,33 @@ export function ratingInput(initial = null, onChange = () => {}) {
 
   let dragging = false;
   let startValue = null;
+  let moved = false;
   stars.addEventListener('pointerdown', (e) => {
     dragging = true;
+    moved = false;
     startValue = value;
     stars.setPointerCapture(e.pointerId);
     set(valueAt(e.clientX));
   });
-  stars.addEventListener('pointermove', (e) => { if (dragging) set(valueAt(e.clientX)); });
+  stars.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const v = valueAt(e.clientX);
+    if (v === value) return;
+    moved = true;
+    set(v);
+  });
   stars.addEventListener('pointerup', (e) => {
     if (!dragging) return;
     dragging = false;
     // A plain tap on the value already selected clears the rating.
-    if (startValue !== null && valueAt(e.clientX) === startValue) set(null);
+    if (!moved && startValue !== null && valueAt(e.clientX) === startValue) set(null);
   });
-  stars.addEventListener('pointercancel', () => { dragging = false; });
+  // The gesture turned out to be a page scroll: it must not change the rating.
+  stars.addEventListener('pointercancel', () => {
+    if (!dragging) return;
+    dragging = false;
+    set(startValue);
+  });
   stars.addEventListener('keydown', (e) => {
     const step = { ArrowRight: 0.5, ArrowUp: 0.5, ArrowLeft: -0.5, ArrowDown: -0.5 }[e.key];
     if (step) { e.preventDefault(); set((value || 0) + step <= 0 ? null : (value || 0) + step); }

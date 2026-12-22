@@ -342,7 +342,8 @@ button.chip { cursor: pointer; min-height: 32px; }
 .form-field > label, .form-field > .label { font-size: .85rem; font-weight: 600; color: var(--muted); }
 textarea.field { resize: vertical; min-height: 88px; line-height: 1.45; }
 .field.season { flex: 0 0 90px; }
-input[type="date"].field { max-width: 220px; }
+/* Wide enough for a full date + the picker icon, whatever the system font size. */
+input[type="date"].field { width: auto; min-width: 11.5em; max-width: 100%; justify-self: start; }
 
 .actions {
   position: sticky; z-index: 3;
@@ -357,20 +358,22 @@ input[type="date"].field { max-width: 220px; }
 .actions .btn { flex: 1; max-width: 200px; }
 
 /* Rating */
-.rating { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
-.rating .icon-btn { color: var(--muted); }
+/* One line, fixed widths: nothing may move while the finger slides over the stars. */
+.rating { --star: clamp(26px, calc((100vw - 180px) / 5), 38px); display: flex; align-items: center; gap: 8px; }
+.rating .icon-btn { flex: none; margin-left: -8px; color: var(--muted); }
+.rating .icon-btn.invisible { visibility: hidden; }
 .stars {
-  position: relative; display: inline-block; cursor: pointer;
+  position: relative; flex: none; cursor: pointer;
   touch-action: pan-y; user-select: none; -webkit-user-select: none;
-  border-radius: 8px; padding: 2px 0;
+  border-radius: 8px; padding: 4px 0;
 }
 .stars:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .stars-base, .stars-fill { display: flex; }
-.stars-fill { position: absolute; inset: 2px auto 2px 0; overflow: hidden; width: 0; }
-.stars svg { flex: none; width: 38px; height: 38px; padding: 0 2px; }
+.stars-fill { position: absolute; inset: 4px auto 4px 0; overflow: hidden; width: 0; }
+.stars svg { flex: none; width: var(--star); height: 38px; padding: 0 2px; }
 .stars-base svg { fill: none; stroke: var(--muted); stroke-width: 1.4; stroke-linejoin: round; opacity: .6; }
 .stars-fill svg { fill: var(--accent); stroke: var(--accent); stroke-width: 1.4; stroke-linejoin: round; }
-.rating-value { font-weight: 700; min-width: 4.5ch; font-variant-numeric: tabular-nums; }
+.rating-value { flex: none; width: 3.6em; white-space: nowrap; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* Tags */
 .tags-field { display: grid; gap: 8px; }
@@ -467,10 +470,10 @@ select.field {
 
 
 /* ---------- Entry editor ---------- */
-.watches { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.watches li { display: flex; align-items: center; justify-content: space-between; min-height: 40px; padding-left: 4px; }
+.watches { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.watches li { display: flex; align-items: center; gap: 4px; min-height: var(--tap); }
 .watch-field { display: grid; gap: 8px; }
-.watch-field .row { margin: 0; flex-wrap: wrap; }
+.watch-field .btn { justify-self: start; }
 .icon-btn.small { width: 40px; height: 40px; }
 .icon-btn.small svg { width: 18px; height: 18px; }
 .btn.danger { background: var(--error); border-color: var(--error); color: #fff; }
