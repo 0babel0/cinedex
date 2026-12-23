@@ -9,6 +9,15 @@ import { sheetHead } from './sheet.js';
 
 const CREW_JOBS = ['Director', 'Creator', 'Screenplay', 'Writer', 'Novel', 'Story'];
 
+// Kept for the session: coming back to a filmography shows it at once, at the same position.
+const cache = new Map();
+
+async function fetchPerson(id, language) {
+  const key = `${id}:${language}`;
+  if (!cache.has(key)) cache.set(key, await getPerson(id, { language }));
+  return cache.get(key);
+}
+
 export async function render({ params, back }) {
   const personId = Number(params[0]);
   const page = h('section', { class: 'page person' }, sheetHead(`#/${back}`));
@@ -23,7 +32,7 @@ export async function render({ params, back }) {
     return page;
   }
 
-  const load = () => Promise.all([getPerson(personId, { language: tmdbLang() }), itemIds()])
+  const load = () => Promise.all([fetchPerson(personId, tmdbLang()), itemIds()])
     .then(([person, mine]) => { body.replaceChildren(); append(body, content(person, mine)); })
     .catch((err) => {
       console.error(err);

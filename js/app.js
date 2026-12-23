@@ -15,6 +15,7 @@ import * as settingsView from './views/settings.js';
 import * as itemView from './views/item.js';
 import * as personView from './views/person.js';
 import { trackHistory, runLeaveHook } from './nav.js';
+import { saveScroll, restoreScroll, tabScroll } from './scroll.js';
 import { skeleton } from './views/sheet.js';
 
 const TABS = { add: addView, list: listView, watchlist: watchlistView, stats: statsView };
@@ -26,8 +27,6 @@ const TAB_ORDER = ['add', 'list', 'watchlist', 'stats']; // same order as the ta
 const viewEl = document.getElementById('view');
 let lastTab = HOME;
 let currentPath = null;
-// Scroll position per path, so going back to a long list lands where you left it.
-const scrollMemory = new Map();
 let renderToken = 0;
 // Page pre-rendered by a swipe, taken as-is by the next render of the same path.
 let adopted = null;
@@ -77,7 +76,7 @@ function errorPage(message) {
 }
 
 async function renderRoute({ force = false } = {}) {
-  trackHistory();
+  const entry = trackHistory();
   // Safety net: no leftover swipe panel may ever cover the page.
   document.querySelectorAll('.swipe-peer').forEach((n) => n.remove());
   const { route, params, query, path } = parseRoute();
@@ -92,7 +91,7 @@ async function renderRoute({ force = false } = {}) {
   const prevTab = currentPath ? TAB_ORDER.indexOf(currentPath) : -1;
   const nextTab = TAB_ORDER.indexOf(path);
   const slide = prevTab >= 0 && nextTab >= 0 && prevTab !== nextTab ? (nextTab > prevTab ? 'enter-right' : 'enter-left') : 'enter';
-  if (currentPath) scrollMemory.set(currentPath, viewEl.scrollTop);
+  saveScroll();
   currentPath = path;
   if (TABS[route]) lastTab = route;
 
@@ -110,14 +109,13 @@ async function renderRoute({ force = false } = {}) {
   if (swiped) {
     // Already on screen at its place: no enter animation.
     viewEl.classList.remove('enter', 'enter-left', 'enter-right');
-    viewEl.scrollTop = scrollMemory.get(path) || 0;
   } else if (changed) {
     viewEl.classList.remove('enter', 'enter-left', 'enter-right');
     void viewEl.offsetWidth; // restart the enter animation
     viewEl.classList.add(slide);
-    // Tabs restore their scroll position; sheets always open at the top.
-    viewEl.scrollTop = TABS[route] && !params.length ? scrollMemory.get(path) || 0 : 0;
   }
+  // Back: where the user was. Otherwise tabs keep their position and sheets open at the top.
+  if (changed) restoreScroll({ ...entry, path, isTab: TAB_ORDER.includes(path) });
 
   document.querySelectorAll('.tabbar a').forEach((a) => {
     if (a.dataset.route === lastTab) a.setAttribute('aria-current', 'page');
@@ -150,7 +148,7 @@ function enableTabSwipe() {
     frame.className = 'swipe-peer';
     frame.append(inner);
     // Same scroll offset the tab will get once shown.
-    inner.style.transform = `translateY(${-(scrollMemory.get(path) || 0)}px)`;
+    inner.style.transform = `translateY(${-tabScroll(path)}px)`;
     document.body.append(frame);
     const peer = { path, frame, node: null };
     const route = path;

@@ -7,14 +7,19 @@ import { t } from './i18n.js';
 
 let lastIdx = -1;
 
-/** Called on every route render: numbers history entries through history.state. */
+/**
+ * Called on every route render: numbers history entries through history.state.
+ * Returns { idx, isNew }; isNew is false when coming back to an entry (or reloading it).
+ */
 export function trackHistory() {
   let idx = history.state?.idx;
-  if (typeof idx !== 'number') {
+  const isNew = typeof idx !== 'number';
+  if (isNew) {
     idx = lastIdx + 1;
     history.replaceState({ ...history.state, idx }, '');
   }
   lastIdx = idx;
+  return { idx, isNew };
 }
 
 export function canGoBack() {
