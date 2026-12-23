@@ -2,7 +2,7 @@
 // TMDB requests (api/image) are never cached here: posters live in IndexedDB.
 // Bump CACHE_VERSION (and APP_VERSION in js/version.js) whenever a shell file changes.
 
-const CACHE_VERSION = 'v1.2.6';
+const CACHE_VERSION = 'v1.2.7';
 const CACHE = `cinedex-shell-${CACHE_VERSION}`;
 
 const SHELL = [
@@ -19,6 +19,7 @@ const SHELL = [
   './js/items.js',
   './js/nav.js',
   './js/posters.js',
+  './js/scroll.js',
   './js/settings.js',
   './js/share.js',
   './js/tmdb.js',
