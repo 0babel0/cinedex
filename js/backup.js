@@ -10,7 +10,7 @@ export const SCHEMA_VERSION = 1;
 
 /** Field order of an exported item (keeps the JSON stable and readable). */
 const FIELDS = [
-  'id', 'tmdbId', 'type', 'imdbId', 'title', 'originalTitle', 'year', 'runtime', 'seasons',
+  'id', 'tmdbId', 'type', 'imdbId', 'title', 'originalTitle', 'year', 'runtime', 'seasons', 'seasonRuntimes',
   'genres', 'directors', 'cast', 'overview', 'posterPath', 'metaLang',
   'status', 'rating', 'notes', 'tags', 'watches', 'seriesStatus', 'lastSeason',
   'createdAt', 'updatedAt',
@@ -137,6 +137,7 @@ function sanitize(raw) {
     year: int(raw.year),
     runtime: int(raw.runtime),
     seasons: int(raw.seasons),
+    seasonRuntimes: type === 'tv' && Array.isArray(raw.seasonRuntimes) ? raw.seasonRuntimes.map(int) : null,
     genres: strings(raw.genres),
     directors: strings(raw.directors),
     cast: strings(raw.cast),

@@ -9,7 +9,7 @@ import { posterUrl, setPoster } from '../posters.js';
 import { h, append, toast, confirmDialog } from '../ui.js';
 import { goBack, onLeave } from '../nav.js';
 import { ratingInput, tagInput } from '../components.js';
-import { header, field, formatDate, seriesInputs, sheetHead } from './sheet.js';
+import { header, field, formatDate, seriesInputs, sheetHead, undatedCheckbox } from './sheet.js';
 
 export async function render({ params, back }) {
   const id = params[0];
@@ -62,8 +62,17 @@ export async function render({ params, back }) {
         onClick: () => { rows.splice(i, 1); renderWatches(); saveWatches(); },
       }));
     }));
-    if (!rows.length) watchList.append(h('li', { class: 'muted', text: t('item.noWatches') }));
+    watchList.hidden = !rows.length;
+    undated.input.checked = !rows.length;
+    undated.el.hidden = rows.length > 1; // several viewings: dates are removed one by one
   };
+  // No date at all = seen once, at an unknown date. Unticking brings the previous date back.
+  let previous = [];
+  const undated = undatedCheckbox(!rows.length, (on) => {
+    if (on) { previous = rows; rows = []; } else rows = previous.some(Boolean) ? previous : [today()];
+    renderWatches();
+    saveWatches();
+  });
   renderWatches();
   const addWatch = h('button', { type: 'button', class: 'btn small', text: t('item.addWatch') });
   addWatch.addEventListener('click', () => {
@@ -94,9 +103,8 @@ export async function render({ params, back }) {
     } }));
   watchedSection.hidden = item.status !== 'watched';
   append(watchedSection,
-    field(t('form.rating'), rating.el),
     series?.nodes,
-    field(t('item.watches'), h('div', { class: 'watch-field' }, watchList, addWatch)),
+    field(t('item.watches'), h('div', { class: 'watch-field' }, watchList, undated.el, addWatch)),
   );
 
   // --- Delete ---
@@ -122,6 +130,7 @@ export async function render({ params, back }) {
     item.status === 'watchlist' && promote,
     h('section', { class: 'card' },
       h('h2', { text: t('form.yourTake') }),
+      field(t('form.rating'), rating.el), // also before marking a watchlist title as watched
       watchedSection,
       field(t('form.notes'), notes, 'notes'),
       field(t('form.tags'), tags.el),
@@ -145,8 +154,9 @@ async function enrichHeader(item, poster, node) {
   if (!getSetting('tmdbKey') || !navigator.onLine) return;
   try {
     const fresh = await getDetails(item.type, item.tmdbId, { language: item.metaLang || undefined, overviewFallback: false });
+    const src = poster || await posterUrl(item.id); // just added: it may have arrived meanwhile
     if (!node.isConnected) return;
-    node.replaceWith(header({ ...item, people: fresh.people, vote: fresh.vote }, poster));
+    node.replaceWith(header({ ...item, people: fresh.people, vote: fresh.vote }, src));
   } catch (err) {
     console.info('Header enrichment skipped:', errorText(err));
   }

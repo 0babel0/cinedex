@@ -28,7 +28,7 @@ export async function allTags() {
 /**
  * Creates or updates an entry from TMDB metadata + user input.
  * - meta: normalized TMDB details (tmdb.getDetails)
- * - input: { status, rating, notes, tags, watchDate, seriesStatus, lastSeason }
+ * - input: { status, rating, notes, tags, watchDate (null: watched, date unknown), seriesStatus, lastSeason }
  * - poster: Blob or null (only written when provided)
  * An existing entry keeps its createdAt and previous watch dates; a new watch date is appended.
  */
@@ -52,6 +52,7 @@ export async function saveFromTmdb(meta, input, poster) {
     year: meta.year,
     runtime: meta.runtime,
     seasons: meta.seasons,
+    seasonRuntimes: existing?.seasonRuntimes ?? null, // filled by runtimes.js
     genres: meta.genres,
     directors: meta.directors,
     cast: meta.cast,
@@ -59,7 +60,7 @@ export async function saveFromTmdb(meta, input, poster) {
     posterPath: meta.posterPath,
     metaLang: meta.metaLang,
     status: input.status,
-    rating: watched ? input.rating ?? null : existing?.rating ?? null,
+    rating: input.rating ?? null,
     notes: input.notes ?? '',
     tags: input.tags ?? [],
     watches,
@@ -110,6 +111,11 @@ export function markWatched(item, date = today()) {
     watches: [...(item.watches || []), date],
     seriesStatus: item.type === 'tv' ? item.seriesStatus || 'watching' : null,
   });
+}
+
+/** Number of viewings. A watched title without any date was seen once, at an unknown date. */
+export function viewCount(item) {
+  return Math.max(1, item.watches?.length || 0);
 }
 
 /** Most recent watch date (YYYY-MM-DD) or null. */

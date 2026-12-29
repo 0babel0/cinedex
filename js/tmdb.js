@@ -154,6 +154,26 @@ export async function getDetails(type, tmdbId, { language, signal, overviewFallb
   };
 }
 
+/**
+ * Total minutes of each season of a show, in order, specials excluded; null for a season without
+ * episodes yet. An episode without a runtime counts as an average one.
+ */
+export async function getSeasonRuntimes(tmdbId) {
+  const show = await tmdbFetch(`/tv/${tmdbId}`);
+  const numbers = (show.seasons || []).map((s) => s.season_number).filter((n) => n > 0).sort((a, b) => a - b);
+  const seasons = [];
+  for (let i = 0; i < numbers.length; i += 20) { // TMDB appends at most 20 responses
+    const keys = numbers.slice(i, i + 20).map((n) => `season/${n}`);
+    const data = await tmdbFetch(`/tv/${tmdbId}`, { append_to_response: keys.join(',') });
+    seasons.push(...keys.map((k) => (data[k]?.episodes || []).map((e) => e.runtime || null)));
+  }
+  const known = seasons.flat().filter(Boolean);
+  const average = known.length
+    ? known.reduce((a, b) => a + b, 0) / known.length
+    : show.episode_run_time?.[0] || show.last_episode_to_air?.runtime || 0;
+  return seasons.map((episodes) => Math.round(episodes.reduce((sum, m) => sum + (m ?? average), 0)) || null);
+}
+
 /** IMDb id (tt…) → { type, tmdbId } or null. */
 export async function findByImdb(imdbId) {
   const data = await tmdbFetch(`/find/${encodeURIComponent(imdbId)}`, { external_source: 'imdb_id' });

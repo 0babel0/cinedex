@@ -76,6 +76,12 @@ export function field(label, control, forId) {
     control);
 }
 
+/** "No exact date" checkbox, for titles seen at an unknown date. Returns { el, input }. */
+export function undatedCheckbox(checked, onChange) {
+  const input = h('input', { type: 'checkbox', checked, onChange: () => onChange(input.checked) });
+  return { el: h('label', { class: 'check-line' }, input, h('span', { text: t('form.undated') })), input };
+}
+
 export function skeleton() {
   return h('div', { class: 'detail-hero skeleton', 'aria-busy': 'true' },
     h('div', { class: 'poster poster-empty' }),

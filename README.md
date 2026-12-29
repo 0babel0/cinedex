@@ -23,7 +23,8 @@ Settings sit behind the gear icon.
 - **Add**: search movies and TV shows as you type (TMDB `search/multi`), open a detail sheet
   (poster, localized and original title, year, runtime or seasons, TMDB community score, genres,
   director or creators, main cast, synopsis with English fallback), then save it as **Watched** or **Watchlist**
-  with a half-star rating, notes, free tags and a watch date. TV shows get a light progress
+  with a half-star rating, notes, free tags and a watch date (or "no exact date"). The sheet stays open
+  after saving, to keep editing. TV shows get a light progress
   tracker: status (watching / finished / dropped) and last season watched.
 - **My list** (home screen): poster grid or compact list, text search (local title, original title, notes),
   sort (watch date, rating, title, release year) and filters (type, genre, tag, minimum rating).
@@ -31,8 +32,9 @@ Settings sit behind the gear icon.
 - **People**: tap a director, creator or actor to see their filmography. It comes from the person's
   TMDB credits (by id), so a namesake title never shows up.
 - **Watchlist**: titles to watch as a checklist (tick a title once watched, with undo).
-- **Stats**: counts, hours of movies,
-  average rating, rating distribution, top genres, viewings per month and per year.
+- **Stats**: counts, hours watched (total, movies, TV shows up to the last season watched),
+  average rating, rating distribution, top genres, viewings per month and per year
+  (titles without a date come first, as "Other").
 - **Backup**: export to JSON (complete) or CSV (simplified), sent through the Android share sheet
   (Drive, Nextcloud, email…) when available; import a JSON export (merge).
 - **Share a title**: the share button on any sheet sends a link to that title. Recipients who use
@@ -95,7 +97,7 @@ Notes on Android:
     "id": "movie:603",
     "tmdbId": 603, "type": "movie", "imdbId": "tt0133093",
     "title": "Matrix", "originalTitle": "The Matrix", "year": 1999,
-    "runtime": 136, "seasons": null,
+    "runtime": 136, "seasons": null, "seasonRuntimes": null,
     "genres": ["Action", "Science-Fiction"],
     "directors": ["Lana Wachowski", "Lilly Wachowski"],
     "cast": ["Keanu Reeves", "Laurence Fishburne"],
@@ -115,11 +117,12 @@ Notes on Android:
 | `type` | `movie` or `tv` |
 | `status` | `watched` or `watchlist` |
 | `rating` | 0.5 to 5 in half points, or `null` |
-| `watches` | watch dates (`YYYY-MM-DD`), one per viewing, sorted |
+| `watches` | watch dates (`YYYY-MM-DD`), one per viewing, sorted; empty on a watched title = seen at an unknown date |
 | `seriesStatus` | TV only: `watching`, `finished`, `dropped` (or `null`) |
 | `lastSeason` | TV only: last season watched (or `null`) |
 | `metaLang` | language of the TMDB metadata (`fr-FR` / `en-US`) |
 | `runtime` | minutes (movies); `seasons`: number of seasons (TV) |
+| `seasonRuntimes` | TV only: total minutes of each season, in order (or `null`; fetched again when missing) |
 
 **Import** merges by `id`: when both sides have an entry, the one with the most recent `updatedAt` wins.
 Posters aren't part of the export; they are downloaded again after the import.
@@ -151,6 +154,7 @@ Code map:
 | --- | --- |
 | `js/app.js` | startup, hash router, service worker registration |
 | `js/db.js`, `js/items.js`, `js/posters.js` | IndexedDB, entries, poster Blobs |
+| `js/runtimes.js` | watch time, season lengths |
 | `js/tmdb.js` | TMDB client (v3 key or v4 token) |
 | `js/backup.js`, `js/share.js` | export / import, title links and share target |
 | `js/views/` | Add, detail sheet, My list, entry editor, person page, Stats, Settings |

@@ -1,16 +1,22 @@
 // "Stats" tab. Charts are plain HTML/CSS bars (no library).
 
 import { t, lang } from '../i18n.js';
-import { getAllItems } from '../items.js';
+import { getAllItems, viewCount } from '../items.js';
+import { fetchMissingRuntimes, seasonsSeen, showMinutes } from '../runtimes.js';
 import { h } from '../ui.js';
 import { formatRating } from '../components.js';
 
 export async function render() {
-  const watched = (await getAllItems()).filter((i) => i.status === 'watched');
-  return h('section', { class: 'page' },
+  const load = async () => statsSection((await getAllItems()).filter((i) => i.status === 'watched'));
+  const page = h('section', { class: 'page' },
     h('h1', { class: 'page-title', text: t('stats.title') }),
-    statsSection(watched),
+    await load(),
   );
+  // Shows whose season lengths aren't known yet: shown as soon as they are.
+  fetchMissingRuntimes()
+    .then(async (changed) => { if (changed) page.lastElementChild.replaceWith(await load()); })
+    .catch((err) => console.warn('Season runtimes failed', err));
+  return page;
 }
 
 // ---------- Stats ----------
@@ -20,18 +26,26 @@ function statsSection(watched) {
 
   const movies = watched.filter((i) => i.type === 'movie');
   const shows = watched.filter((i) => i.type === 'tv');
-  // Rewatches count: each watch date adds the runtime again.
-  const minutes = movies.reduce((sum, m) => sum + (m.runtime || 0) * Math.max(1, m.watches?.length || 0), 0);
+  // Movie rewatches count: each viewing adds the runtime again. A show counts once, up to the last
+  // season seen (its dates may be the seasons of a single run).
+  const movieMinutes = movies.reduce((sum, m) => sum + (m.runtime || 0) * viewCount(m), 0);
+  const tvMinutes = shows.reduce((sum, s) => sum + (showMinutes(s) || 0), 0);
+  const noSeason = shows.filter((s) => !seasonsSeen(s)).length;
+  const noRuntime = shows.filter((s) => seasonsSeen(s) && !showMinutes(s)).length;
   const rated = watched.filter((i) => i.rating != null);
   const avg = rated.length ? rated.reduce((s, i) => s + i.rating, 0) / rated.length : null;
-  const views = watched.reduce((n, i) => n + (i.watches?.length || 0), 0);
+  const views = watched.reduce((n, i) => n + viewCount(i), 0);
+  const undated = watched.filter((i) => !i.watches?.length).length;
 
   const nf = new Intl.NumberFormat(lang());
+  const hours = (min) => `${nf.format(Math.round(min / 60))} h`;
   const tiles = h('div', { class: 'tiles' },
     tile(nf.format(movies.length), t('stats.movies')),
     tile(nf.format(shows.length), t('stats.shows')),
-    tile(`${nf.format(Math.round(minutes / 60))} h`, t('stats.hours')),
     tile(avg == null ? '—' : formatRating(Math.round(avg * 10) / 10), t('stats.avgRating')),
+    tile(hours(movieMinutes + tvMinutes), t('stats.hoursTotal')),
+    tile(hours(movieMinutes), t('stats.hours')),
+    tile(hours(tvMinutes), t('stats.hoursShows')),
   );
 
   // Rating distribution: 0.5 → 5.
@@ -46,11 +60,14 @@ function statsSection(watched) {
   const genreCounts = countBy(watched.flatMap((i) => i.genres || []));
   const topGenres = [...genreCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
 
+  // Viewings without a date come first in both time charts.
+  const other = undated ? [{ label: t('stats.other'), value: undated, title: t('form.undated'), other: true }] : [];
+
   // Views per year (every year between first and last, so gaps show).
   const dates = watched.flatMap((i) => i.watches || []);
   const byYear = countBy(dates.map((d) => d.slice(0, 4)));
   const years = [...byYear.keys()].map(Number);
-  const yearBars = [];
+  const yearBars = [...other];
   if (years.length) {
     const [first, last] = [Math.min(...years), Math.max(...years)];
     const crowded = last - first + 1 > 8;
@@ -65,15 +82,17 @@ function statsSection(watched) {
   const monthFmt = new Intl.DateTimeFormat(lang(), { month: 'narrow' });
   const monthLong = new Intl.DateTimeFormat(lang(), { month: 'long', year: 'numeric' });
   const now = new Date();
-  const monthBars = Array.from({ length: 12 }, (_, i) => {
+  const monthBars = [...other, ...Array.from({ length: 12 }, (_, i) => {
     const d = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1);
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     return { label: monthFmt.format(d), value: byMonth.get(key) || 0, title: monthLong.format(d) };
-  });
+  })];
 
   return h('div', { class: 'stats' },
     tiles,
     h('p', { class: 'muted small center', text: t('stats.views', { n: nf.format(views) }) }),
+    noSeason > 0 && h('p', { class: 'muted small center', text: t('stats.noSeason', { n: noSeason }) }),
+    noRuntime > 0 && h('p', { class: 'muted small center', text: t('stats.noRuntime', { n: noRuntime }) }),
     chartCard(t('stats.ratingDist'), rated.length ? columns(ratingBars) : emptyChart()),
     chartCard(t('stats.topGenres'), topGenres.length ? hbars(topGenres) : emptyChart()),
     chartCard(t('stats.last12'), columns(monthBars)),
@@ -93,13 +112,13 @@ function emptyChart() {
   return h('p', { class: 'muted small', text: t('stats.noData') });
 }
 
-/** Vertical bars. data: [{ label, value, title }]. */
+/** Vertical bars. data: [{ label, value, title, other }] (other: not on the time axis). */
 function columns(data, { thin = false } = {}) {
   const max = Math.max(1, ...data.map((d) => d.value));
   return h('div', { class: `columns${thin ? ' thin' : ''}`, role: 'list' }, data.map((d) => {
     const bar = h('span', { class: 'col-bar' });
     bar.style.height = `${(d.value / max) * 100}%`;
-    return h('div', { class: 'col', role: 'listitem', title: `${d.title} : ${d.value}`, 'aria-label': `${d.title} : ${d.value}` },
+    return h('div', { class: `col${d.other ? ' other' : ''}`, role: 'listitem', title: `${d.title} : ${d.value}`, 'aria-label': `${d.title} : ${d.value}` },
       h('span', { class: 'col-value', text: d.value || '' }),
       h('span', { class: 'col-track' }, bar),
       h('span', { class: 'col-label', text: d.label }),

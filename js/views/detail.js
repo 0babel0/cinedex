@@ -8,9 +8,10 @@ import { getDetails, fetchPoster, posterUrl } from '../tmdb.js';
 import { getItem, allTags, saveFromTmdb, today } from '../items.js';
 import { setPoster, fetchMissingPosters } from '../posters.js';
 import { h, toast } from '../ui.js';
-import { goBack, canGoBack, replaceRoute } from '../nav.js';
+import { replaceRoute } from '../nav.js';
+import { keepScrollFor } from '../scroll.js';
 import { ratingInput, tagInput } from '../components.js';
-import { header, field, skeleton, seriesInputs, sheetHead } from './sheet.js';
+import { header, field, skeleton, seriesInputs, sheetHead, undatedCheckbox } from './sheet.js';
 
 let posterObjectUrl = null;
 
@@ -100,6 +101,7 @@ function form(meta, knownTags, poster) {
   const rating = ratingInput(null);
   const date = h('input', { class: 'field', type: 'date', id: 'watch-date', min: '1888-01-01', max: today(), required: true });
   date.value = today();
+  const undated = undatedCheckbox(false, (on) => { date.disabled = on; });
   const notes = h('textarea', { class: 'field', id: 'notes', rows: 3, placeholder: t('form.notesPlaceholder') });
   const tags = tagInput([], knownTags);
   const series = isTv ? seriesInputs(meta.seasons, null) : null;
@@ -109,7 +111,7 @@ function form(meta, knownTags, poster) {
     rating: rating.value,
     notes: notes.value.trim(),
     tags: tags.value,
-    watchDate: date.value || today(),
+    watchDate: undated.input.checked ? null : date.value || today(),
     seriesStatus: series?.status ?? null,
     lastSeason: series?.lastSeason ?? null,
   });
@@ -124,10 +126,10 @@ function form(meta, knownTags, poster) {
       if (blob) setPoster(meta.id, blob);
       else fetchMissingPosters().catch(() => {});
       toast(t(status === 'watchlist' ? 'detail.savedWatchlist' : 'detail.savedWatched', { title: meta.title }));
-      // Opened from a search: back to it, to chain additions. Opened directly (shared link):
-      // go where the title now lives.
-      if (canGoBack()) goBack('#/add');
-      else replaceRoute(status === 'watchlist' ? '#/watchlist' : '#/list');
+      if (!button.isConnected) return; // the user already left
+      // Same place, now the entry editor: there is time to rate and comment. "Back" returns to the search.
+      keepScrollFor(`item/${meta.id}`);
+      replaceRoute(`#/item/${encodeURIComponent(meta.id)}`);
     } catch (err) {
       console.error(err);
       toast(t('detail.saveError'));
@@ -140,12 +142,12 @@ function form(meta, knownTags, poster) {
   const watchlistBtn = h('button', { type: 'button', class: 'btn', text: t('detail.watchlist') });
   watchlistBtn.addEventListener('click', () => save('watchlist', watchlistBtn));
 
-  // Rating, watch date and series progress are only kept for "Watched".
+  // Watch date and series progress are only kept for "Watched".
   return h('div', { class: 'detail-form' },
     h('section', { class: 'card' },
       h('h2', { text: t('form.yourTake') }),
       field(t('form.rating'), rating.el),
-      field(t('form.watchDate'), date, 'watch-date'),
+      field(t('form.watchDate'), h('div', { class: 'watch-field' }, date, undated.el), 'watch-date'),
       series?.nodes,
       field(t('form.notes'), notes, 'notes'),
       field(t('form.tags'), tags.el),

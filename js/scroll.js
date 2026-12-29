@@ -31,6 +31,11 @@ export function saveScroll() {
   } catch { /* storage blocked: memory only */ }
 }
 
+/** The current page is about to be replaced by `path`, laid out the same way: stay at this position. */
+export function keepScrollFor(path) {
+  if (shown) memory.entries[entryKey({ idx: shown.idx, path })] = viewEl.scrollTop;
+}
+
 /** Call once a page is in the view. page: { path, idx, isTab, isNew } (isNew: not a "back"). */
 export function restoreScroll(page) {
   restoring?.stop();

@@ -5,6 +5,7 @@ import { loadSettings, getSetting, setSetting, onSettingChange } from './setting
 import { applyI18n, t, errorText } from './i18n.js';
 import { consumeShare } from './share.js';
 import { fetchMissingPosters } from './posters.js';
+import { fetchMissingRuntimes } from './runtimes.js';
 import { h, toast, isStandalone } from './ui.js';
 import * as addView from './views/add.js';
 import { setSearchQuery } from './views/add.js';
@@ -356,9 +357,13 @@ async function start() {
   requestPersistence();
   window.addEventListener('appinstalled', () => setTimeout(requestPersistence, 1000));
   registerServiceWorker();
-  // Posters missing locally (after an import, or a failed download): fetch them quietly.
-  setTimeout(() => fetchMissingPosters(), 3000);
-  window.addEventListener('online', () => fetchMissingPosters());
+  // Posters and season lengths missing locally (after an import, or a failed download): fetch them quietly.
+  const fetchMissing = () => {
+    fetchMissingPosters();
+    fetchMissingRuntimes().catch((err) => console.warn('Season runtimes failed', err));
+  };
+  setTimeout(fetchMissing, 3000);
+  window.addEventListener('online', fetchMissing);
 }
 
 function shareErrorText(error) {

@@ -478,6 +478,9 @@ select.field {
 .watches li { display: flex; align-items: center; gap: 4px; min-height: var(--tap); }
 .watch-field { display: grid; gap: 8px; }
 .watch-field .btn { justify-self: start; }
+.check-line { display: flex; align-items: center; gap: 10px; min-height: var(--tap); justify-self: start; cursor: pointer; }
+.check-line input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.field:disabled { opacity: .45; }
 .icon-btn.small { width: 40px; height: 40px; }
 .icon-btn.small svg { width: 18px; height: 18px; }
 .btn.danger { background: var(--error); border-color: var(--error); color: #fff; }
@@ -508,7 +511,7 @@ select.field {
 }
 .tile-value { font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .tile-label { font-size: .8rem; color: var(--muted); }
-@media (min-width: 600px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 600px) { .tiles { grid-template-columns: repeat(3, 1fr); } }
 
 .chart-card h2 { margin-bottom: 14px; }
 .columns { display: flex; align-items: stretch; gap: 6px; height: 150px; }
@@ -522,6 +525,8 @@ select.field {
   transition: height .4s ease;
 }
 .col-label { font-size: .7rem; line-height: 1.2; height: 1.2em; color: var(--muted); white-space: nowrap; overflow: visible; }
+.col.other { flex: 0 0 2.4em; margin-right: 6px; }
+.col.other .col-bar { background: var(--muted); }
 .columns.thin .col-label { font-size: .62rem; }
 
 .hbars { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

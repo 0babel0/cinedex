@@ -170,7 +170,8 @@ function sortItems(items) {
   const collator = new Intl.Collator(lang(), { sensitivity: 'base', numeric: true });
   const byTitle = (a, b) => collator.compare(a.title, b.title);
   const key = {
-    watched: (i) => lastWatch(i) || i.createdAt || '',
+    // No date: before everything else, like in the charts.
+    watched: (i) => lastWatch(i) || '',
     rating: (i) => i.rating ?? -1,
     year: (i) => i.year ?? -1,
   }[state.sort];
@@ -217,7 +218,7 @@ function listRows(items, posters) {
           ),
           h('span', { class: 'result-sub' },
             last ? t(i.watches.length > 1 ? 'list.watchedTimes' : 'list.watchedOn',
-              { date: formatDate(last), n: i.watches.length }) : '',
+              { date: formatDate(last), n: i.watches.length }) : t('form.undated'),
             i.tags?.length ? ` · ${i.tags.join(', ')}` : ''),
         ),
       ));
