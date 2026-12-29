@@ -23,9 +23,10 @@ Settings sit behind the gear icon.
 - **Add**: search movies and TV shows as you type (TMDB `search/multi`), open a detail sheet
   (poster, localized and original title, year, runtime or seasons, TMDB community score, genres,
   director or creators, main cast, synopsis with English fallback), then save it as **Watched** or **Watchlist**
-  with a half-star rating, notes, free tags and a watch date (or "no exact date"). The sheet stays open
+  with a half-star rating, notes, free tags and a watch date (or "no date"). The sheet stays open
   after saving, to keep editing. TV shows get a light progress
-  tracker: status (watching / finished / dropped) and last season watched.
+  tracker: status (watching / finished / dropped) and last season watched; the whole show counts as
+  seen by default.
 - **My list** (home screen): poster grid or compact list, text search (local title, original title, notes),
   sort (watch date, rating, title, release year) and filters (type, genre, tag, minimum rating).
   Open an entry to edit it (changes are saved automatically), log a rewatch or delete it.

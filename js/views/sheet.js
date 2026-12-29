@@ -76,7 +76,7 @@ export function field(label, control, forId) {
     control);
 }
 
-/** "No exact date" checkbox, for titles seen at an unknown date. Returns { el, input }. */
+/** "No date" checkbox, for titles seen at an unknown date. Returns { el, input }. */
 export function undatedCheckbox(checked, onChange) {
   const input = h('input', { type: 'checkbox', checked, onChange: () => onChange(input.checked) });
   return { el: h('label', { class: 'check-line' }, input, h('span', { text: t('form.undated') })), input };
@@ -108,14 +108,17 @@ export function formatSeasons(n) {
   return n ? t(n > 1 ? 'detail.seasons' : 'detail.season', { n }) : null;
 }
 
-/** TV progress inputs: status + last season watched. Returns { nodes, status, lastSeason }. */
+/**
+ * TV progress inputs: status + last season watched. By default the whole show is seen. Returns
+ * { nodes, status, lastSeason }.
+ */
 export function seriesInputs(seasons, initial, onChange = () => {}) {
-  let status = initial?.seriesStatus || 'watching';
+  let status = initial?.seriesStatus || 'finished';
   const lastSeason = h('input', {
     class: 'field season', type: 'number', id: 'last-season', inputmode: 'numeric',
     min: 1, max: seasons || undefined, step: 1,
   });
-  lastSeason.value = initial?.lastSeason ?? '';
+  lastSeason.value = initial?.lastSeason ?? (initial?.seriesStatus ? '' : seasons ?? '');
   const readSeason = () => {
     const n = parseInt(lastSeason.value, 10);
     return Number.isFinite(n) && n > 0 ? n : null;
@@ -128,6 +131,8 @@ export function seriesInputs(seasons, initial, onChange = () => {}) {
       SERIES_STATUSES.map((s) => ({ value: s, label: t(`series.${s}`) })),
       status,
       (v) => {
+        // Not finished after all: "every season" was only the default, the real one is to be filled in.
+        if (status === 'finished' && readSeason() === seasons) lastSeason.value = '';
         status = v;
         if (v === 'finished' && seasons) lastSeason.value = seasons;
         notify();

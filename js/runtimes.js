@@ -6,10 +6,11 @@ import { getSetting } from './settings.js';
 import { getAllItems } from './items.js';
 import { getSeasonRuntimes } from './tmdb.js';
 
-/** Number of seasons seen; null when the entry doesn't tell (no last season, not finished). */
+/** Number of seasons seen; null when the entry doesn't tell (in progress or dropped, no last season). */
 export function seasonsSeen(item) {
   if (item.lastSeason) return item.lastSeason;
-  return item.seriesStatus === 'finished' ? item.seasonRuntimes?.length || item.seasons || null : null;
+  if (item.seriesStatus === 'watching' || item.seriesStatus === 'dropped') return null;
+  return item.seasonRuntimes?.length || item.seasons || null;
 }
 
 /** Minutes spent on a TV show: every season up to the last one seen, once. null when unknown. */
@@ -47,6 +48,7 @@ async function run() {
         return { ...current, seasonRuntimes };
       });
       stored = true;
+      if (!isMissing({ ...item, seasonRuntimes })) continue;
     } catch (err) {
       if (['offline', 'timeout', 'badkey'].includes(err.kind)) break; // the next ones would fail too
       console.info('Season runtimes skipped:', item.id, err.message);

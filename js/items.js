@@ -104,12 +104,13 @@ export async function deleteItem(id) {
   await db.delMany([{ store: 'items', key: id }, { store: 'posters', key: id }]);
 }
 
-/** Watchlist → watched, with a watch date (default: today). */
+/** Watchlist → watched, with a watch date (default: today). A show counts as entirely seen. */
 export function markWatched(item, date = today()) {
   return updateItem(item.id, {
     status: 'watched',
     watches: [...(item.watches || []), date],
-    seriesStatus: item.type === 'tv' ? item.seriesStatus || 'watching' : null,
+    seriesStatus: item.type === 'tv' ? item.seriesStatus || 'finished' : null,
+    lastSeason: item.type === 'tv' ? item.lastSeason ?? (item.seriesStatus ? null : item.seasons) : null,
   });
 }
 

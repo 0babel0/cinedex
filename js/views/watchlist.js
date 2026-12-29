@@ -54,7 +54,7 @@ function watchlistRow(item, posters, rerender) {
     check.disabled = true;
     check.setAttribute('aria-checked', 'true');
     row.classList.add('done'); // tick + fade, then the list re-renders
-    const before = { status: item.status, watches: item.watches, seriesStatus: item.seriesStatus };
+    const before = { status: item.status, watches: item.watches, seriesStatus: item.seriesStatus, lastSeason: item.lastSeason };
     try {
       await Promise.all([markWatched(item), new Promise((r) => setTimeout(r, 450))]);
     } catch (err) {
