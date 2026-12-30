@@ -447,7 +447,8 @@ select.field {
   transition: transform .15s ease;
 }
 .poster-card:active .poster-frame { transform: scale(.97); }
-.poster-frame img { width: 100%; height: 100%; object-fit: cover; }
+.poster-canvas { display: block; width: 100%; height: 100%; }
+.poster-canvas canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
 .poster-fallback {
   display: grid; place-items: center; height: 100%; padding: 8px;
   text-align: center; font-size: .8rem; font-weight: 600; color: var(--muted);
@@ -456,7 +457,6 @@ select.field {
   position: absolute; font-size: .72rem; font-weight: 700;
   padding: 2px 7px; border-radius: 999px;
   background: rgb(10 8 14 / .78); color: #fff;
-  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
 }
 .poster-rating { left: 6px; bottom: 6px; color: #f4b740; }
 .poster-type { right: 6px; top: 6px; color: #7cc4ff; }
@@ -601,17 +601,18 @@ body:has(.actions) .toasts { bottom: calc(var(--tabbar-h) + env(safe-area-inset-
 /* ---------- Splash (cold start) ----------
    On Android the OS first shows its own splash (manifest icon centered on background_color).
    This one starts from the same picture (logo alone, centered, no fade) so the hand-off is
-   seamless, then the name appears, and everything slides out to the left. */
+   seamless, then the name appears, and everything slides out to the left: after .75s, or sooner
+   when the first page is ready (see dismissSplash in app.js). */
 .splash {
   position: fixed; inset: 0; z-index: 100;
   display: grid; place-items: center;
   background: var(--bg);
   pointer-events: none;
-  animation: splash-bg 1.2s ease forwards;
+  animation: splash-bg .4s .79s ease forwards;
 }
 .splash-inner {
   display: flex; flex-direction: column; align-items: center;
-  animation: splash-exit 1.2s cubic-bezier(.65, 0, .35, 1) forwards;
+  animation: splash-exit .45s .75s cubic-bezier(.65, 0, .35, 1) forwards;
 }
 .splash-inner img { animation: splash-logo 1.2s ease forwards; }
 .splash-inner span {
@@ -632,12 +633,10 @@ body:has(.actions) .toasts { bottom: calc(var(--tabbar-h) + env(safe-area-inset-
   34%, 100% { opacity: 1; transform: none; }
 }
 @keyframes splash-exit {
-  0%, 62% { opacity: 1; transform: none; }
-  100% { opacity: 0; transform: translateX(-55vw); }
+  to { opacity: 0; transform: translateX(-55vw); }
 }
 @keyframes splash-bg {
-  0%, 66% { opacity: 1; }
-  100% { opacity: 0; visibility: hidden; }
+  to { opacity: 0; visibility: hidden; }
 }
 @keyframes splash-fade {
   0%, 40% { opacity: 1; }
@@ -649,7 +648,7 @@ body:has(.actions) .toasts { bottom: calc(var(--tabbar-h) + env(safe-area-inset-
 }
 @media (prefers-reduced-motion: reduce) {
   /* Splash: a short plain fade instead of the slide (overrides the global rule above). */
-  .splash { animation-name: splash-fade !important; animation-duration: .5s !important; }
+  .splash { animation: splash-fade .5s ease forwards !important; }
   .splash-inner, .splash-inner img, .splash-inner span { animation: none !important; }
 }
 

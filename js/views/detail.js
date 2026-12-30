@@ -123,7 +123,7 @@ function form(meta, knownTags, poster) {
       // Give a poster still downloading a moment; otherwise it is fetched again in the background.
       const blob = await Promise.race([poster, new Promise((r) => setTimeout(r, 2000, null))]);
       await saveFromTmdb(meta, collect(status), blob);
-      if (blob) setPoster(meta.id, blob);
+      if (blob) setPoster(meta.id);
       else fetchMissingPosters().catch(() => {});
       toast(t(status === 'watchlist' ? 'detail.savedWatchlist' : 'detail.savedWatched', { title: meta.title }));
       if (!button.isConnected) return; // the user already left

@@ -116,7 +116,7 @@ export async function render({ params, back }) {
     if (!ok) return;
     await saver.cancel();
     await deleteItem(id);
-    setPoster(id, null);
+    setPoster(id);
     toast(t('item.deleted', { title: item.title }));
     goBack(fallback);
   });

@@ -95,6 +95,14 @@ export function getAll(storeName) {
   return read(storeName, (s) => s.getAll());
 }
 
+/** Reads several keys in one transaction; resolves to the values in the same order. */
+export async function getMany(storeName, keyList) {
+  const tx = await begin(storeName, 'readonly');
+  const s = tx.objectStore(storeName);
+  const [, ...values] = await Promise.all([committed(tx), ...keyList.map((k) => promisify(s.get(k)))]);
+  return values;
+}
+
 export function put(storeName, value, key) {
   return putMany([{ store: storeName, value, key }]);
 }

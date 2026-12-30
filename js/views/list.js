@@ -3,7 +3,7 @@
 import { t, lang } from '../i18n.js';
 import { getSetting, setSetting } from '../settings.js';
 import { getAllItems, lastWatch } from '../items.js';
-import { posterUrls } from '../posters.js';
+import { posterIds, posterThumb } from '../posters.js';
 import { h, append } from '../ui.js';
 import { formatRating } from '../components.js';
 import { formatDate } from './sheet.js';
@@ -23,7 +23,7 @@ const ICONS = {
 };
 
 export async function render() {
-  const [all, posters] = await Promise.all([getAllItems(), posterUrls()]);
+  const [all, posters] = await Promise.all([getAllItems(), posterIds()]);
   const items = all.filter((i) => i.status === 'watched');
 
   const page = h('section', { class: 'page list-page' },
@@ -190,8 +190,8 @@ function grid(items, posters) {
   return h('ul', { class: 'poster-grid' }, items.map((i) => h('li', {},
     h('a', { class: 'poster-card', href: `#/item/${encodeURIComponent(i.id)}` },
       h('span', { class: 'poster-frame' },
-        posters.get(i.id)
-          ? h('img', { src: posters.get(i.id), alt: '', loading: 'lazy', decoding: 'async' })
+        posters.has(i.id)
+          ? posterThumb(i.id)
           : h('span', { class: 'poster-fallback', text: i.title }),
         i.rating != null && h('span', { class: 'poster-rating', text: `★ ${formatRating(i.rating).replace(' / 5', '')}` }),
         i.type === 'tv' && h('span', { class: 'poster-type', text: t('type.tv') }),
@@ -206,8 +206,8 @@ function listRows(items, posters) {
     const last = lastWatch(i);
     return h('li', {},
       h('a', { class: 'result', href: `#/item/${encodeURIComponent(i.id)}` },
-        h('span', { class: 'thumb' }, posters.get(i.id)
-          ? h('img', { src: posters.get(i.id), alt: '', loading: 'lazy' })
+        h('span', { class: 'thumb' }, posters.has(i.id)
+          ? posterThumb(i.id)
           : h('span', { class: 'thumb-empty' })),
         h('span', { class: 'result-text' },
           h('span', { class: 'result-title', text: i.title }),

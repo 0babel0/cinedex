@@ -2,14 +2,14 @@
 
 import { t } from '../i18n.js';
 import { getAllItems, markWatched, updateItem } from '../items.js';
-import { posterUrls } from '../posters.js';
+import { posterIds, posterThumb } from '../posters.js';
 import { h, toast } from '../ui.js';
 
 export async function render() {
   const page = h('section', { class: 'page' }, h('h1', { class: 'page-title', text: t('nav.watchlist') }));
   const body = h('div');
   const show = async () => {
-    const [items, posters] = await Promise.all([getAllItems(), posterUrls()]);
+    const [items, posters] = await Promise.all([getAllItems(), posterIds()]);
     const list = items.filter((i) => i.status === 'watchlist')
       .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
     body.replaceChildren(watchlistSection(list, posters, show));
@@ -40,8 +40,8 @@ function watchlistRow(item, posters, rerender) {
   const row = h('li', { class: 'row-item' },
     check,
     h('a', { class: 'result', href: `#/item/${encodeURIComponent(item.id)}` },
-      h('span', { class: 'thumb' }, posters.get(item.id)
-        ? h('img', { src: posters.get(item.id), alt: '', loading: 'lazy' })
+      h('span', { class: 'thumb' }, posters.has(item.id)
+        ? posterThumb(item.id)
         : h('span', { class: 'thumb-empty' })),
       h('span', { class: 'result-text' },
         h('span', { class: 'result-title', text: item.title }),

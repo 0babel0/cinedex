@@ -105,7 +105,7 @@ export async function importJson(file) {
   if (ops.length) await db.putMany(ops);
   if (stale.length) {
     await db.delMany(stale.map((key) => ({ store: 'posters', key })));
-    stale.forEach((id) => setPoster(id, null));
+    stale.forEach((id) => setPoster(id));
   }
   return result;
 }

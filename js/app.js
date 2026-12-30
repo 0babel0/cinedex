@@ -310,12 +310,27 @@ function registerServiceWorker() {
   });
 }
 
+const SPLASH_INTRO = 410; // ms: the title has appeared (see splash-title in app.css)
+
 function dismissSplash() {
   const splash = document.getElementById('splash');
   if (!splash) return;
   const remove = () => splash.remove();
   splash.addEventListener('animationend', (e) => { if (e.target === splash) remove(); });
   setTimeout(remove, 2000); // safety net (e.g. animations disabled)
+}
+
+/** The first page is ready: starts the exit of the splash as soon as its intro is over. */
+function hurrySplash() {
+  const exits = document.getElementById('splash')?.getAnimations?.({ subtree: true })
+    .filter((a) => ['splash-exit', 'splash-bg'].includes(a.animationName)) ?? [];
+  if (!exits.length) return;
+  setTimeout(() => {
+    // Same jump for both, so that they stay in step.
+    const delay = Math.min(...exits.map((a) => a.effect.getTiming().delay));
+    const skipped = delay - exits[0].currentTime;
+    if (skipped > 0) exits.forEach((a) => { a.currentTime += skipped; });
+  }, SPLASH_INTRO - exits[0].currentTime);
 }
 
 async function start() {
@@ -349,6 +364,7 @@ async function start() {
     history.replaceState(null, '', '#/add');
   }
   await renderRoute({ force: true });
+  hurrySplash();
   if (share?.error) toast(shareErrorText(share.error), { duration: 5000 });
 
   watchConnectivity();
