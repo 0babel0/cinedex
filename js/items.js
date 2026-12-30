@@ -1,6 +1,8 @@
 // Item data layer: builds, reads and saves diary entries (see the data model in README/CLAUDE.md).
 
 import * as db from './db.js';
+import { changeOps } from './outbox.js';
+import { nextUpdate } from './schema.js';
 
 export const SERIES_STATUSES = ['watching', 'finished', 'dropped'];
 
@@ -67,12 +69,12 @@ export async function saveFromTmdb(meta, input, poster) {
     seriesStatus: isTv && watched ? input.seriesStatus ?? null : existing?.seriesStatus ?? null,
     lastSeason: isTv && watched ? input.lastSeason ?? null : existing?.lastSeason ?? null,
     createdAt: existing?.createdAt || now,
-    updatedAt: now,
+    updatedAt: nextUpdate(existing?.updatedAt),
   };
 
-  const ops = [{ store: 'items', value: item }];
+  const ops = [{ store: 'items', value: item }, ...changeOps('item', [item.id])];
   if (poster) ops.push({ store: 'posters', value: poster, key: item.id });
-  await db.putMany(ops);
+  await db.write(ops);
   return { item, created: !existing };
 }
 
@@ -94,14 +96,19 @@ export function normalizeTag(raw, known = []) {
 export function updateItem(id, patch) {
   return db.update('items', id, (existing) => {
     if (!existing) throw new Error(`No item ${id}`);
-    const item = { ...existing, ...patch, id, updatedAt: new Date().toISOString() };
+    const item = { ...existing, ...patch, id, updatedAt: nextUpdate(existing.updatedAt) };
     item.watches = [...new Set(item.watches || [])].sort();
     return item;
-  });
+  }, changeOps('item', [id]));
 }
 
 export async function deleteItem(id) {
-  await db.delMany([{ store: 'items', key: id }, { store: 'posters', key: id }]);
+  const item = await getItem(id);
+  await db.write([
+    { store: 'items', key: id, remove: true },
+    { store: 'posters', key: id, remove: true },
+    ...(item ? changeOps('item', [id], { deletedAt: nextUpdate(item.updatedAt) }) : []),
+  ]);
 }
 
 /** Watchlist → watched, with a watch date (default: today). A show counts as entirely seen. */

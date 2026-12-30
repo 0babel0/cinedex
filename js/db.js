@@ -3,9 +3,12 @@
 //   items    — watched / watchlist entries (keyPath "id", e.g. "movie:603")
 //   posters  — poster Blobs, keyed by item id (kept out of the JSON export)
 //   settings — key/value pairs (out-of-line keys)
+//   lists    — lists of titles made to be shared (keyPath "id")
+//   received — copies of the lists received from others through a server (keyPath "ref")
+//   outbox   — local changes waiting to be sent to the server (see outbox.js)
 
 const DB_NAME = 'cinedex';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 const OPEN_TIMEOUT = 5000;
 
@@ -33,6 +36,10 @@ export function openDB() {
       }
       if (!db.objectStoreNames.contains('posters')) db.createObjectStore('posters');
       if (!db.objectStoreNames.contains('settings')) db.createObjectStore('settings');
+      // Version 2
+      if (!db.objectStoreNames.contains('lists')) db.createObjectStore('lists', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('received')) db.createObjectStore('received', { keyPath: 'ref' });
+      if (!db.objectStoreNames.contains('outbox')) db.createObjectStore('outbox');
     };
     req.onsuccess = () => {
       const db = req.result;
@@ -104,12 +111,15 @@ export async function getMany(storeName, keyList) {
 }
 
 export function put(storeName, value, key) {
-  return putMany([{ store: storeName, value, key }]);
+  return write([{ store: storeName, value, key }]);
 }
 
-/** Atomic read-modify-write. change(current) returns the new value. Resolves to that value. */
-export async function update(storeName, key, change) {
-  const tx = await begin(storeName, 'readwrite');
+/**
+ * Atomic read-modify-write. change(current) returns the new value. Resolves to that value.
+ * ops: other operations (see write) committed together with it.
+ */
+export async function update(storeName, key, change, ops = []) {
+  const tx = await begin([...new Set([storeName, ...ops.map((o) => o.store)])], 'readwrite');
   const done = committed(tx);
   const s = tx.objectStore(storeName);
   let next;
@@ -119,6 +129,7 @@ export async function update(storeName, key, change) {
     try {
       next = change(req.result);
       s.put(next);
+      ops.forEach((op) => apply(tx, op));
     } catch (err) {
       failure = err;
       tx.abort();
@@ -144,21 +155,24 @@ export function keys(storeName) {
   return read(storeName, (s) => s.getAllKeys());
 }
 
-/** Writes several stores in one atomic transaction. ops: [{ store, value, key? }]. */
-export async function putMany(ops) {
-  const tx = await begin([...new Set(ops.map((o) => o.store))], 'readwrite');
-  const done = committed(tx);
-  for (const { store: name, value, key } of ops) {
-    const s = tx.objectStore(name);
-    if (key === undefined) s.put(value); else s.put(value, key);
-  }
-  return done;
+function apply(tx, { store, value, key, remove }) {
+  const s = tx.objectStore(store);
+  if (remove) s.delete(key);
+  else if (key === undefined) s.put(value);
+  else s.put(value, key);
 }
 
-/** Deletes keys from several stores in one transaction. ops: [{ store, key }]. */
-export async function delMany(ops) {
-  const tx = await begin([...new Set(ops.map((o) => o.store))], 'readwrite');
+/**
+ * Writes several stores in one atomic transaction. ops: [{ store, value, key? } | { store, key, remove: true }].
+ * An op with unless: { store, key } is skipped when that record exists.
+ */
+export async function write(ops) {
+  const tx = await begin([...new Set(ops.flatMap((o) => (o.unless ? [o.store, o.unless.store] : [o.store])))], 'readwrite');
   const done = committed(tx);
-  for (const { store: name, key } of ops) tx.objectStore(name).delete(key);
+  for (const op of ops) {
+    if (!op.unless) { apply(tx, op); continue; }
+    const found = tx.objectStore(op.unless.store).getKey(op.unless.key);
+    found.onsuccess = () => { if (found.result === undefined) apply(tx, op); };
+  }
   return done;
 }

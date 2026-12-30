@@ -10,6 +10,11 @@ const DEFAULTS = {
   listView: 'grid',    // 'grid' | 'list'
   lastExportAt: null,  // ISO-8601
   persistAsked: false,
+  filmsSection: 'seen', // last section of the Films tab: 'seen' | 'watchlist' | 'lists'
+  server: null,        // { url, token, user: { id, username, visibility } } once connected (see sync.js)
+  serverTmdbKey: '',   // TMDB key handed by the server; the personal key wins
+  syncCursor: 0,
+  lastSyncAt: null,    // ISO-8601
 };
 
 const MIRRORED = ['theme', 'lang'];
