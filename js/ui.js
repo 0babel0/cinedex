@@ -94,8 +94,8 @@ export async function confirmDialog(message, { confirmLabel = 'OK', cancelLabel 
 }
 
 /** Asks for a text. Resolves to it (trimmed), or null when cancelled. An empty answer is only accepted when multiline. */
-export async function promptDialog(title, { label, value = '', maxLength, multiline = false, confirmLabel = 'OK', cancelLabel = 'Cancel' } = {}) {
-  const input = h(multiline ? 'textarea' : 'input', { class: 'field', 'aria-label': label, maxlength: maxLength, required: !multiline, rows: multiline && 4, autofocus: true });
+export async function promptDialog(title, { label, value = '', maxLength, multiline = false, type = 'text', autocomplete = 'off', minLength, confirmLabel = 'OK', cancelLabel = 'Cancel' } = {}) {
+  const input = h(multiline ? 'textarea' : 'input', { class: 'field', type: !multiline && type, autocomplete, minlength: minLength, 'aria-label': label, maxlength: maxLength, required: !multiline, rows: multiline && 4, autofocus: true });
   input.value = value;
   const answer = await openDialog(
     h('h2', { text: title }),
@@ -105,7 +105,8 @@ export async function promptDialog(title, { label, value = '', maxLength, multil
       h('button', { type: 'button', class: 'btn ghost', text: cancelLabel, onClick: (e) => e.target.closest('dialog').close('') }),
       h('button', { type: 'submit', class: 'btn primary', value: 'ok', text: confirmLabel }),
     ));
-  return answer === 'ok' && (multiline || input.value.trim()) ? input.value.trim() : null;
+  const text = type === 'password' ? input.value : input.value.trim();
+  return answer === 'ok' && (multiline || text) ? text : null;
 }
 
 /** Choice among options: [{ value, label, hint? }]. Resolves to the value, or '' when cancelled. */
@@ -116,4 +117,16 @@ export function chooseDialog(title, options, { cancelLabel = 'Cancel' } = {}) {
       h('span', { text: o.label }), o.hint && h('span', { class: 'muted small', text: o.hint })))),
     h('div', { class: 'row end' }, h('button', { class: 'btn ghost', value: '', text: cancelLabel })),
   );
+}
+
+/** Several choices among options: [{ value, label }]. Resolves to the chosen values, or null when cancelled. */
+export async function pickDialog(title, options, selected, { confirmLabel = 'OK', cancelLabel = 'Cancel' } = {}) {
+  const boxes = options.map((o) => h('input', { type: 'checkbox', checked: selected.includes(o.value) }));
+  const answer = await openDialog(
+    h('h2', { text: title }),
+    h('div', { class: 'choices' }, options.map((o, i) => h('label', { class: 'choice check' }, boxes[i], h('span', { text: o.label })))),
+    h('div', { class: 'row end' },
+      h('button', { class: 'btn ghost', value: '', text: cancelLabel }),
+      h('button', { class: 'btn primary', value: 'ok', text: confirmLabel })));
+  return answer === 'ok' ? options.filter((_, i) => boxes[i].checked).map((o) => o.value) : null;
 }

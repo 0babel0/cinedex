@@ -105,7 +105,14 @@ export function posterThumb(id) {
  * Downloads posters missing from IndexedDB (e.g. after an import). Runs a few at a time.
  * onProgress(done, total). Resolves to the number of posters fetched.
  */
-export async function fetchMissingPosters(onProgress = () => {}) {
+export function fetchMissingPosters(onProgress) {
+  downloads = downloads.then(() => downloadMissing(onProgress), () => downloadMissing(onProgress));
+  return downloads;
+}
+
+let downloads = Promise.resolve(); // one pass at a time, so that nothing is downloaded twice
+
+async function downloadMissing(onProgress = () => {}) {
   if (!navigator.onLine) return 0;
   const [items, have] = await Promise.all([db.getAll('items'), posterIds()]);
   const todo = items.filter((i) => i.posterPath && !have.has(i.id));

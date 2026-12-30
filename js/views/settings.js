@@ -6,8 +6,11 @@ import { APP_VERSION } from '../version.js';
 import { backLink } from '../nav.js';
 import { exportJson, exportCsv, shareOrDownload, markExported, importJson } from '../backup.js';
 import { fetchMissingPosters } from '../posters.js';
+import { isConnected } from '../api.js';
+import { serverSection } from './server.js';
 
-export function render({ back = 'films' } = {}) {
+export function render(ctx = {}) {
+  const { back = 'films' } = ctx;
   return h('section', { class: 'page settings' },
     h('div', { class: 'page-head' },
       backLink(`#/${back}`),
@@ -25,6 +28,8 @@ export function render({ back = 'films' } = {}) {
         { value: 'dark', label: t('settings.themeDark') },
       ], getSetting('theme'), (v) => setSetting('theme', v)),
     ),
+    // Connecting changes several cards: draw them all again.
+    serverSection(() => document.querySelector('#view > .settings')?.replaceWith(render(ctx))),
     backupSection(),
     storageSection(),
     aboutSection(),
@@ -48,7 +53,8 @@ function keySection() {
   const status = h('p', { class: 'status', role: 'status' });
   const setStatus = (text, kind = '') => { status.textContent = text; status.dataset.kind = kind; };
   const current = getSetting('tmdbKey');
-  setStatus(current ? t('settings.keyStored', { type: keyType(current) || '?' }) : t('settings.keyNone'));
+  const showKey = () => { const key = getSetting('tmdbKey'); setStatus(key ? t('settings.keyStored', { type: keyType(key) || '?' }) : t(getSetting('serverTmdbKey') ? 'settings.keyServer' : 'settings.keyNone')); };
+  showKey();
 
   const save = h('button', { type: 'submit', class: 'btn primary', text: t('settings.saveTest') });
   const remove = h('button', { type: 'button', class: 'btn ghost', text: t('settings.remove') });
@@ -140,7 +146,7 @@ function storageSection() {
 function aboutSection() {
   return h('section', { class: 'card about' },
     h('h2', { text: t('settings.about') }),
-    h('p', { class: 'muted', text: t('settings.aboutText') }),
+    h('p', { class: 'muted', text: t(isConnected() ? 'settings.aboutTextServer' : 'settings.aboutText') }),
     h('a', { class: 'tmdb-logo', href: 'https://www.themoviedb.org/', target: '_blank', rel: 'noopener noreferrer' },
       h('img', { src: 'assets/tmdb.svg', alt: 'TMDB', width: 160, height: 21 })),
     h('p', { class: 'small', text: 'This product uses the TMDB API but is not endorsed or certified by TMDB.' }),
@@ -202,7 +208,7 @@ function backupSection() {
 
   return h('section', { class: 'card' },
     h('h2', { text: t('backup.title') }),
-    h('p', { class: 'muted', text: t('backup.help') }),
+    h('p', { class: 'muted', text: t(isConnected() ? 'backup.helpServer' : 'backup.help') }),
     h('div', { class: 'row wrap' },
       exportBtn(t('backup.exportJson'), exportJson),
       exportBtn(t('backup.exportCsv'), exportCsv)),

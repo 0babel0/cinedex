@@ -155,24 +155,39 @@ export function keys(storeName) {
   return read(storeName, (s) => s.getAllKeys());
 }
 
-function apply(tx, { store, value, key, remove }) {
+function apply(tx, { store, value, key, remove, clear }) {
   const s = tx.objectStore(store);
-  if (remove) s.delete(key);
+  if (clear) s.clear();
+  else if (remove) s.delete(key);
   else if (key === undefined) s.put(value);
   else s.put(value, key);
 }
 
 /**
- * Writes several stores in one atomic transaction. ops: [{ store, value, key? } | { store, key, remove: true }].
- * An op with unless: { store, key } is skipped when that record exists.
+ * Writes several stores in one atomic transaction, in order.
+ * ops: [{ store, value, key? } | { store, key, remove: true } | { store, clear: true }].
  */
 export async function write(ops) {
-  const tx = await begin([...new Set(ops.flatMap((o) => (o.unless ? [o.store, o.unless.store] : [o.store])))], 'readwrite');
+  const tx = await begin([...new Set(ops.map((o) => o.store))], 'readwrite');
   const done = committed(tx);
-  for (const op of ops) {
-    if (!op.unless) { apply(tx, op); continue; }
-    const found = tx.objectStore(op.unless.store).getKey(op.unless.key);
-    found.onsuccess = () => { if (found.result === undefined) apply(tx, op); };
-  }
+  ops.forEach((op) => apply(tx, op));
   return done;
+}
+
+/** Same, for ops that depend on what is stored. reads: [{ store, key }]; build(values) returns the ops. */
+export async function readThenWrite(stores, reads, build) {
+  const tx = await begin(stores, 'readwrite');
+  const done = committed(tx);
+  const values = reads.map(() => undefined);
+  let left = reads.length;
+  let failure = null;
+  reads.forEach(({ store, key }, i) => {
+    const req = tx.objectStore(store).get(key);
+    req.onsuccess = () => {
+      values[i] = req.result;
+      if (--left) return;
+      try { build(values).forEach((op) => apply(tx, op)); } catch (err) { failure = err; tx.abort(); }
+    };
+  });
+  try { await done; } catch (err) { throw failure || err; }
 }

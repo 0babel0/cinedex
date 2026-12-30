@@ -10,27 +10,37 @@ import { h, toast, isStandalone } from './ui.js';
 import * as addView from './views/add.js';
 import { setSearchQuery } from './views/add.js';
 import * as filmsView from './views/films.js';
+import * as circleView from './views/circle.js';
+import * as memberView from './views/member.js';
+import * as receivedView from './views/received.js';
 import * as statsView from './views/stats.js';
 import * as listPageView from './views/listpage.js';
 import * as sharedView from './views/shared.js';
 import * as settingsView from './views/settings.js';
 import * as itemView from './views/item.js';
 import * as personView from './views/person.js';
+import { isConnected } from './api.js';
+import { startSync, onRemoteChange } from './sync.js';
 import { trackHistory, runLeaveHook } from './nav.js';
 import { saveScroll, restoreScroll, tabScroll } from './scroll.js';
 import { skeleton } from './views/sheet.js';
 
-const TABS = { add: addView, films: filmsView, stats: statsView };
+const TABS = { add: addView, films: filmsView, circle: circleView, stats: statsView };
 const ROUTES = {
   ...TABS, settings: settingsView, item: itemView, person: personView, mylist: listPageView, shared: sharedView,
+  member: memberView, received: receivedView,
 };
+const SERVER_ROUTES = ['circle', 'member', 'received'];
 const HOME = 'films';
 const RENDER_TIMEOUT = 12000;
 // Tabs made of sections: #/films/seen… The setting remembers the last one used.
-const TAB_SECTIONS = { films: { ids: ['seen', 'watchlist', 'lists'], setting: 'filmsSection' } };
+const TAB_SECTIONS = {
+  films: { ids: ['seen', 'watchlist', 'lists'], setting: 'filmsSection' },
+  circle: { ids: ['received', 'members'], setting: 'circleSection' },
+};
 const OLD_ROUTES = { list: 'films/seen', watchlist: 'films/watchlist' }; // before 2.0
 
-const tabOrder = () => ['add', 'films', 'stats']; // same order as the tab bar
+const tabOrder = () => (isConnected() ? ['add', 'films', 'circle', 'stats'] : ['add', 'films', 'stats']); // same order as the tab bar
 
 /** Address of a tab, with its last section when it has some. */
 const tabPath = (tab) => (TAB_SECTIONS[tab] ? `${tab}/${getSetting(TAB_SECTIONS[tab].setting)}` : tab);
@@ -55,7 +65,7 @@ let adopted = null;
 function parseRoute() {
   const [rawPath, rawQuery = ''] = location.hash.replace(/^#\/?/, '').split('?');
   let [name, ...params] = (OLD_ROUTES[rawPath] ?? rawPath).split('/').filter(Boolean).map(safeDecode);
-  const known = Object.hasOwn(ROUTES, name ?? '');
+  const known = Object.hasOwn(ROUTES, name ?? '') && (isConnected() || !SERVER_ROUTES.includes(name));
   const route = known ? name : HOME;
   const sections = TAB_SECTIONS[route];
   if (sections) params = [known && sections.ids.includes(params[0]) ? params[0] : getSetting(sections.setting)];
@@ -274,6 +284,22 @@ function resetShiftAfterKeyboard() {
   }, 50));
 }
 
+/** The Circle tab only exists with a server. */
+function showTabs() {
+  document.querySelector('.tabbar [data-route="circle"]').hidden = !isConnected();
+  if (!isConnected()) {
+    circleView.forgetMembers();
+    if (lastTab.startsWith('circle')) lastTab = HOME;
+  }
+}
+
+/** Another device changed the diary: draws the tab on screen again, unless the user is busy with it. */
+function refreshTab() {
+  const tab = tabOf(currentPath);
+  const busy = document.querySelector('dialog, .swipe-peer, .view.dragging') || document.activeElement?.matches('input, textarea, select');
+  if (tab && tab !== 'add' && !busy) renderRoute({ force: true });
+}
+
 function watchConnectivity() {
   const pill = document.getElementById('offline-pill');
   const update = () => { pill.hidden = navigator.onLine; };
@@ -368,9 +394,11 @@ async function start() {
   }
   applyTheme();
   applyI18n();
+  showTabs();
 
   onSettingChange((key) => {
     if (key === 'theme') applyTheme();
+    if (key === 'server') showTabs();
     if (key === 'lang') { applyI18n(); renderRoute({ force: true }); }
   });
   matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
@@ -400,6 +428,11 @@ async function start() {
     fetchMissingRuntimes().catch((err) => console.warn('Season runtimes failed', err));
   };
   setTimeout(fetchMissing, 3000);
+  onRemoteChange(({ rejected }) => {
+    refreshTab();
+    if (rejected) toast(t('server.rejected', { n: rejected }), { duration: 6000 });
+  });
+  startSync();
   window.addEventListener('online', fetchMissing);
 }
 

@@ -11,7 +11,10 @@ const DEFAULTS = {
   lastExportAt: null,  // ISO-8601
   persistAsked: false,
   filmsSection: 'seen', // last section of the Films tab: 'seen' | 'watchlist' | 'lists'
-  server: null,        // { url, token, user: { id, username, visibility } } once connected (see sync.js)
+  circleSection: 'received', // 'received' | 'members'
+  server: null,        // { url, token, user: { id, username, visibility } } once connected (see sync.js); token '' = session over
+  lastAccount: null,   // { url, id } this device was last synchronised with
+  listLinks: {},       // short links: list id → token
   serverTmdbKey: '',   // TMDB key handed by the server; the personal key wins
   syncCursor: 0,
   lastSyncAt: null,    // ISO-8601
