@@ -1,4 +1,4 @@
-// "Watchlist" tab: titles to watch, as a checklist (tick = watched, with undo).
+// "To watch" section of the Films tab, as a checklist (tick = watched, with undo).
 
 import { t } from '../i18n.js';
 import { getAllItems, markWatched, updateItem } from '../items.js';
@@ -6,7 +6,6 @@ import { posterIds, posterThumb } from '../posters.js';
 import { h, toast } from '../ui.js';
 
 export async function render() {
-  const page = h('section', { class: 'page' }, h('h1', { class: 'page-title', text: t('nav.watchlist') }));
   const body = h('div');
   const show = async () => {
     const [items, posters] = await Promise.all([getAllItems(), posterIds()]);
@@ -15,8 +14,7 @@ export async function render() {
     body.replaceChildren(watchlistSection(list, posters, show));
   };
   await show();
-  page.append(body);
-  return page;
+  return body;
 }
 
 function watchlistSection(list, posters, rerender) {

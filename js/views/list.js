@@ -1,4 +1,4 @@
-// "My list" tab: watched titles as a poster grid or a list, with search, sort and filters.
+// "Seen" section of the Films tab: watched titles as a poster grid or a list, with search, sort and filters.
 
 import { t, lang } from '../i18n.js';
 import { getSetting, setSetting } from '../settings.js';
@@ -26,8 +26,7 @@ export async function render() {
   const [all, posters] = await Promise.all([getAllItems(), posterIds()]);
   const items = all.filter((i) => i.status === 'watched');
 
-  const page = h('section', { class: 'page list-page' },
-    h('h1', { class: 'page-title', text: t('list.title') }));
+  const page = h('div', { class: 'list-page' });
 
   if (!items.length) {
     page.append(h('div', { class: 'empty' },

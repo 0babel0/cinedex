@@ -39,23 +39,28 @@ export async function consumeShare() {
 
 // ---------- Sharing a title with someone ----------
 
-/**
- * Link to a title sheet on this Cinedex site. It carries title, year and poster so that a
- * recipient without a TMDB key still sees a preview card.
- */
-export function titleLink(meta) {
-  const base = location.origin + location.pathname.replace(/index\.html$/, '');
+/** Address of this Cinedex site. */
+export function appUrl() {
+  return location.origin + location.pathname.replace(/index\.html$/, '');
+}
+
+/** Title, year and poster, so that a recipient without a TMDB key still sees a preview card. */
+export function titleQuery(meta) {
   const q = new URLSearchParams();
   if (meta.title) q.set('t', meta.title);
   if (meta.year) q.set('y', meta.year);
   if (meta.posterPath) q.set('p', meta.posterPath);
-  return `${base}#/add/${meta.type}/${meta.tmdbId}?${q}`;
+  return q;
 }
 
-/** Opens the OS share sheet with the title link; falls back to copying it. */
-export async function shareTitle(meta) {
-  const url = titleLink(meta);
-  const text = meta.year ? `${meta.title} (${meta.year})` : meta.title;
+/** Shares a link to a title sheet on this Cinedex site. */
+export function shareTitle(meta) {
+  return shareLink(meta.year ? `${meta.title} (${meta.year})` : meta.title,
+    `${appUrl()}#/add/${meta.type}/${meta.tmdbId}?${titleQuery(meta)}`);
+}
+
+/** Opens the OS share sheet with a link; falls back to copying it. */
+export async function shareLink(text, url) {
   if (navigator.share) {
     try {
       await navigator.share({ title: text, text, url });

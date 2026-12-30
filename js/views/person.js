@@ -1,8 +1,7 @@
 // Person page (#/person/{tmdbPersonId}): filmography from TMDB credits (by person id, never by name).
 
 import { t, tOr, tmdbLang, lang, errorText } from '../i18n.js';
-import { getSetting } from '../settings.js';
-import { getPerson, posterUrl } from '../tmdb.js';
+import { getPerson, posterUrl, tmdbKey } from '../tmdb.js';
 import { itemIds } from '../items.js';
 import { h, append } from '../ui.js';
 import { sheetHead } from './sheet.js';
@@ -26,7 +25,7 @@ export async function render({ params, back }) {
     h('div', { class: 'detail-titles' }, h('div', { class: 'sk-line w70' }), h('div', { class: 'sk-line w40' }))));
   page.append(body);
 
-  if (!getSetting('tmdbKey')) {
+  if (!tmdbKey()) {
     body.replaceChildren(h('div', { class: 'empty' }, h('p', { text: t('add.needKey') }),
       h('a', { class: 'btn primary', href: '#/settings', text: t('add.goSettings') })));
     return page;

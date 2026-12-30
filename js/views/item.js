@@ -2,9 +2,8 @@
 // rating, notes, tags, watch dates (rewatches), series progress. Delete asks for confirmation.
 
 import { t, errorText } from '../i18n.js';
-import { getSetting } from '../settings.js';
 import { getItem, allTags, updateItem, deleteItem, today } from '../items.js';
-import { getDetails } from '../tmdb.js';
+import { getDetails, tmdbKey } from '../tmdb.js';
 import { posterUrl, setPoster } from '../posters.js';
 import { h, append, toast, confirmDialog } from '../ui.js';
 import { goBack, onLeave } from '../nav.js';
@@ -151,7 +150,7 @@ export async function render({ params, back }) {
  * clickable (TMDB person ids) and show the community score. Silent on failure.
  */
 async function enrichHeader(item, poster, node) {
-  if (!getSetting('tmdbKey') || !navigator.onLine) return;
+  if (!tmdbKey() || !navigator.onLine) return;
   try {
     const fresh = await getDetails(item.type, item.tmdbId, { language: item.metaLang || undefined, overviewFallback: false });
     const src = poster || await posterUrl(item.id); // just added: it may have arrived meanwhile

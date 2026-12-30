@@ -2,9 +2,8 @@
 // from TMDB once and stored in the entry (seasonRuntimes), so that Stats work offline.
 
 import * as db from './db.js';
-import { getSetting } from './settings.js';
 import { getAllItems } from './items.js';
-import { getSeasonRuntimes } from './tmdb.js';
+import { getSeasonRuntimes, tmdbKey } from './tmdb.js';
 
 /** Number of seasons seen; null when the entry doesn't tell (in progress or dropped, no last season). */
 export function seasonsSeen(item) {
@@ -36,7 +35,7 @@ export function fetchMissingRuntimes() {
 }
 
 async function run() {
-  if (!navigator.onLine || !getSetting('tmdbKey')) return false;
+  if (!navigator.onLine || !tmdbKey()) return false;
   const key = (i) => `${i.id}:${i.lastSeason}`;
   let stored = false;
   for (const item of (await getAllItems()).filter((i) => isMissing(i) && !tried.has(key(i)))) {

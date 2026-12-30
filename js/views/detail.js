@@ -3,8 +3,7 @@
 // Shared links carry ?t=title&y=year&p=posterPath so a visitor without a TMDB key still gets a preview.
 
 import { t, tmdbLang, errorText } from '../i18n.js';
-import { getSetting } from '../settings.js';
-import { getDetails, fetchPoster, posterUrl } from '../tmdb.js';
+import { getDetails, fetchPoster, posterUrl, tmdbKey } from '../tmdb.js';
 import { getItem, allTags, saveFromTmdb, today } from '../items.js';
 import { setPoster, fetchMissingPosters } from '../posters.js';
 import { h, toast } from '../ui.js';
@@ -26,7 +25,7 @@ export async function render({ params, query }) {
   }
 
   const page = h('section', { class: 'page detail' });
-  if (!getSetting('tmdbKey')) {
+  if (!tmdbKey()) {
     page.append(...preview(type, tmdbId, query));
     return page;
   }
@@ -80,7 +79,7 @@ function preview(type, tmdbId, query) {
     posterPath: /^\/[\w.-]+$/.test(p) ? p : null,
   };
   return [
-    sheetHead('#/list', meta),
+    sheetHead('#/films', meta),
     header({ ...meta, overview: undefined }, posterUrl(meta.posterPath)),
     h('section', { class: 'card' },
       h('h2', { text: t('share.previewTitle') }),

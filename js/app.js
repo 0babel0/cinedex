@@ -9,9 +9,10 @@ import { fetchMissingRuntimes } from './runtimes.js';
 import { h, toast, isStandalone } from './ui.js';
 import * as addView from './views/add.js';
 import { setSearchQuery } from './views/add.js';
-import * as listView from './views/list.js';
+import * as filmsView from './views/films.js';
 import * as statsView from './views/stats.js';
-import * as watchlistView from './views/watchlist.js';
+import * as listPageView from './views/listpage.js';
+import * as sharedView from './views/shared.js';
 import * as settingsView from './views/settings.js';
 import * as itemView from './views/item.js';
 import * as personView from './views/person.js';
@@ -19,14 +20,29 @@ import { trackHistory, runLeaveHook } from './nav.js';
 import { saveScroll, restoreScroll, tabScroll } from './scroll.js';
 import { skeleton } from './views/sheet.js';
 
-const TABS = { add: addView, list: listView, watchlist: watchlistView, stats: statsView };
-const ROUTES = { ...TABS, settings: settingsView, item: itemView, person: personView };
-const HOME = 'list';
+const TABS = { add: addView, films: filmsView, stats: statsView };
+const ROUTES = {
+  ...TABS, settings: settingsView, item: itemView, person: personView, mylist: listPageView, shared: sharedView,
+};
+const HOME = 'films';
 const RENDER_TIMEOUT = 12000;
-const TAB_ORDER = ['add', 'list', 'watchlist', 'stats']; // same order as the tab bar
+// Tabs made of sections: #/films/seen… The setting remembers the last one used.
+const TAB_SECTIONS = { films: { ids: ['seen', 'watchlist', 'lists'], setting: 'filmsSection' } };
+const OLD_ROUTES = { list: 'films/seen', watchlist: 'films/watchlist' }; // before 2.0
+
+const tabOrder = () => ['add', 'films', 'stats']; // same order as the tab bar
+
+/** Address of a tab, with its last section when it has some. */
+const tabPath = (tab) => (TAB_SECTIONS[tab] ? `${tab}/${getSetting(TAB_SECTIONS[tab].setting)}` : tab);
+
+/** Tab shown at this address, or null for any other page (a title opened from Add isn't the tab itself). */
+function tabOf(path) {
+  const [tab, section] = (path || '').split('/');
+  return tabOrder().includes(tab) && (TAB_SECTIONS[tab] || !section) ? tab : null;
+}
 
 const viewEl = document.getElementById('view');
-let lastTab = HOME;
+let lastTab = HOME; // address of the last tab
 let currentPath = null;
 let renderToken = 0;
 // Page pre-rendered by a swipe, taken as-is by the next render of the same path.
@@ -38,14 +54,16 @@ let adopted = null;
  */
 function parseRoute() {
   const [rawPath, rawQuery = ''] = location.hash.replace(/^#\/?/, '').split('?');
-  const [name, ...params] = rawPath.split('/').filter(Boolean).map(safeDecode);
+  let [name, ...params] = (OLD_ROUTES[rawPath] ?? rawPath).split('/').filter(Boolean).map(safeDecode);
   const known = Object.hasOwn(ROUTES, name ?? '');
   const route = known ? name : HOME;
+  const sections = TAB_SECTIONS[route];
+  if (sections) params = [known && sections.ids.includes(params[0]) ? params[0] : getSetting(sections.setting)];
   return {
     route,
-    params: known ? params : [],
+    params: known || sections ? params : [],
     query: new URLSearchParams(rawQuery),
-    path: [route, ...(known ? params : [])].join('/'),
+    path: [route, ...(known || sections ? params : [])].join('/'),
   };
 }
 
@@ -89,12 +107,14 @@ async function renderRoute({ force = false } = {}) {
   }
   const changed = path !== currentPath;
   // Tab to tab (tap or swipe): slide in from the side of the new tab.
-  const prevTab = currentPath ? TAB_ORDER.indexOf(currentPath) : -1;
-  const nextTab = TAB_ORDER.indexOf(path);
+  const prevTab = tabOrder().indexOf(tabOf(currentPath));
+  const nextTab = tabOrder().indexOf(tabOf(path));
   const slide = prevTab >= 0 && nextTab >= 0 && prevTab !== nextTab ? (nextTab > prevTab ? 'enter-right' : 'enter-left') : 'enter';
   saveScroll();
   currentPath = path;
-  if (TABS[route]) lastTab = route;
+  if (TABS[route]) lastTab = TAB_SECTIONS[route] ? path : route;
+  const sections = TAB_SECTIONS[route];
+  if (sections && getSetting(sections.setting) !== params[0]) setSetting(sections.setting, params[0]).catch(console.error);
 
   const token = ++renderToken;
   const swiped = adopted?.path === path ? adopted : null;
@@ -116,10 +136,10 @@ async function renderRoute({ force = false } = {}) {
     viewEl.classList.add(slide);
   }
   // Back: where the user was. Otherwise tabs keep their position and sheets open at the top.
-  if (changed) restoreScroll({ ...entry, path, isTab: TAB_ORDER.includes(path) });
+  if (changed) restoreScroll({ ...entry, path, isTab: Boolean(tabOf(path)) });
 
   document.querySelectorAll('.tabbar a').forEach((a) => {
-    if (a.dataset.route === lastTab) a.setAttribute('aria-current', 'page');
+    if (a.dataset.route === lastTab.split('/')[0]) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
   // Arrow / Page keys scroll the focused element: the view, unless the page focused a field.
@@ -139,7 +159,7 @@ function enableTabSwipe() {
   const EDGE = 24;
   let s = null;
   const width = () => window.innerWidth;
-  const tabIndex = () => TAB_ORDER.indexOf(currentPath);
+  const tabIndex = () => tabOrder().indexOf(tabOf(currentPath));
 
   const removePeer = (g) => { g.peer?.frame.remove(); g.peer = null; };
   const makePeer = (g, path) => {
@@ -152,9 +172,9 @@ function enableTabSwipe() {
     inner.style.transform = `translateY(${-tabScroll(path)}px)`;
     document.body.append(frame);
     const peer = { path, frame, node: null };
-    const route = path;
+    const [route, ...params] = path.split('/');
     // render() may return a node or a promise (Add renders synchronously).
-    Promise.resolve(ROUTES[route].render({ back: route, params: [], query: new URLSearchParams() })).then((node) => {
+    Promise.resolve(ROUTES[route].render({ back: path, params, query: new URLSearchParams() })).then((node) => {
       if (g.peer !== peer) return;
       peer.node = node;
       inner.append(node);
@@ -187,7 +207,8 @@ function enableTabSwipe() {
       viewEl.classList.remove('enter', 'enter-left', 'enter-right');
       viewEl.classList.add('dragging');
     }
-    const next = TAB_ORDER[tabIndex() + (dx < 0 ? 1 : -1)];
+    const nextTab = tabOrder()[tabIndex() + (dx < 0 ? 1 : -1)];
+    const next = nextTab && tabPath(nextTab);
     if (next && s.peer?.path !== next) makePeer(s, next);
     if (!next && s.peer) removePeer(s);
     s.dx = next ? dx : dx / 4; // rubber band on the first / last tab

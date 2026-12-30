@@ -3,7 +3,7 @@
   "short_name": "Cinedex",
   "description": "Your private movie & TV diary.",
   "id": "./",
-  "start_url": "./#/list",
+  "start_url": "./#/films",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",

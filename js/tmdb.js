@@ -46,7 +46,12 @@ export function keyType(key) {
   return null;
 }
 
-export async function tmdbFetch(path, params = {}, { key = getSetting('tmdbKey'), signal } = {}) {
+/** Key in use: the user's own one, else the one handed by their server. Empty when there is none. */
+export function tmdbKey() {
+  return getSetting('tmdbKey') || getSetting('serverTmdbKey');
+}
+
+export async function tmdbFetch(path, params = {}, { key = tmdbKey(), signal } = {}) {
   key = (key || '').trim();
   const type = keyType(key);
   if (!key) throw new TmdbError('nokey');
@@ -151,6 +156,18 @@ export async function getDetails(type, tmdbId, { language, signal, overviewFallb
         .slice(0, 8).map(person),
     },
     vote: d.vote_count ? { average: d.vote_average, count: d.vote_count } : null,
+  };
+}
+
+/** Just what a list needs: { id, title, year, posterPath }. */
+export async function getTitle(type, tmdbId, { language, signal } = {}) {
+  const d = await tmdbFetch(`/${type}/${tmdbId}`, { language }, { signal });
+  const movie = type === 'movie';
+  return {
+    id: `${type}:${d.id}`,
+    title: (movie ? d.title : d.name) || '',
+    year: yearOf(movie ? d.release_date : d.first_air_date),
+    posterPath: d.poster_path || null,
   };
 }
 

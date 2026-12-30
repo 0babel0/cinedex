@@ -61,3 +61,12 @@ export function backLink(fallbackHash) {
     onClick: (e) => { e.preventDefault(); goBack(fallbackHash); },
   });
 }
+
+/** Switch between the sections of a tab (see TAB_SECTIONS in app.js). sections: [{ id, label }]. */
+export function sectionTabs(route, sections, current) {
+  return h('nav', { class: 'section-switch segmented' }, sections.map(({ id, label }) => h('a', {
+    href: `#/${route}/${id}`, 'aria-current': id === current && 'page', text: label,
+    // Not a step in the history: "back" leaves the tab instead of walking through its sections.
+    onClick: (e) => { e.preventDefault(); if (id !== current) replaceRoute(`#/${route}/${id}`); },
+  })));
+}

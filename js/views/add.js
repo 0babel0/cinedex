@@ -1,8 +1,7 @@
 // "Add" tab: TMDB search with debounced autocompletion. #/add/{type}/{id} opens the detail sheet.
 
 import { t, tmdbLang, errorText } from '../i18n.js';
-import { getSetting } from '../settings.js';
-import { searchMulti, posterUrl } from '../tmdb.js';
+import { searchMulti, posterUrl, tmdbKey } from '../tmdb.js';
 import { itemIds } from '../items.js';
 import { h } from '../ui.js';
 import * as detail from './detail.js';
@@ -20,7 +19,7 @@ export function setSearchQuery(query) {
 
 export function render(ctx) {
   if (ctx.params.length >= 2) return detail.render(ctx);
-  if (!getSetting('tmdbKey')) {
+  if (!tmdbKey()) {
     return h('section', { class: 'page' },
       h('h1', { class: 'page-title', text: t('add.title') }),
       h('div', { class: 'empty' },

@@ -5,6 +5,7 @@ import { h, segmented } from '../ui.js';
 import { SERIES_STATUSES } from '../items.js';
 import { backLink } from '../nav.js';
 import { shareTitle } from '../share.js';
+import { addToListDialog } from './lists.js';
 
 export function header(meta, posterSrc) {
   const showOriginal = meta.originalTitle && meta.originalTitle !== meta.title;
@@ -57,11 +58,16 @@ function communityScore({ average, count }) {
     h('span', { class: 'muted', text: `/10 · ${t('detail.votes', { n: votes })}` }));
 }
 
-/** Top bar of a title sheet: back (history-aware) and share. */
+/** Top bar of a title sheet: back (history-aware), add to a list and share. */
 export function sheetHead(fallbackHash, meta) {
   return h('div', { class: 'page-head' },
     backLink(fallbackHash),
     h('span', { class: 'spacer' }),
+    meta && h('button', {
+      type: 'button', class: 'icon-btn', 'aria-label': t('lists.addTo'), title: t('lists.addTo'),
+      html: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h12M4 12h8M4 18h6M17 12v8M13 16h8"/></svg>',
+      onClick: () => addToListDialog([{ ...meta, id: `${meta.type}:${meta.tmdbId}` }]),
+    }),
     meta && h('button', {
       type: 'button', class: 'icon-btn', 'aria-label': t('share.button'), title: t('share.button'),
       html: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>',

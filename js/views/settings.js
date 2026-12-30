@@ -7,7 +7,7 @@ import { backLink } from '../nav.js';
 import { exportJson, exportCsv, shareOrDownload, markExported, importJson } from '../backup.js';
 import { fetchMissingPosters } from '../posters.js';
 
-export function render({ back = 'list' } = {}) {
+export function render({ back = 'films' } = {}) {
   return h('section', { class: 'page settings' },
     h('div', { class: 'page-head' },
       backLink(`#/${back}`),

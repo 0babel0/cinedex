@@ -69,22 +69,51 @@ export function isStandalone() {
   return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 }
 
-/** Modal confirmation built on <dialog>. Resolves to true when confirmed. */
-export function confirmDialog(message, { confirmLabel = 'OK', cancelLabel = 'Cancel', danger = false } = {}) {
+/** Shows a <dialog> holding a form; resolves to the value of the button that closed it ('' when dismissed). */
+function openDialog(...content) {
   return new Promise((resolve) => {
-    const dialog = h('dialog', { class: 'dialog' },
-      h('form', { method: 'dialog' },
-        h('p', { text: message }),
-        h('div', { class: 'row end' },
-          h('button', { class: 'btn ghost', value: 'cancel', text: cancelLabel }),
-          h('button', { class: `btn ${danger ? 'danger' : 'primary'}`, value: 'ok', text: confirmLabel }),
-        ),
-      ));
+    const dialog = h('dialog', { class: 'dialog' }, h('form', { method: 'dialog' }, content));
     dialog.addEventListener('close', () => {
-      resolve(dialog.returnValue === 'ok');
+      resolve(dialog.returnValue);
       dialog.remove();
     });
+    dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(''); }); // outside the box
     document.body.append(dialog);
     dialog.showModal();
   });
+}
+
+/** Modal confirmation. Resolves to true when confirmed. */
+export async function confirmDialog(message, { confirmLabel = 'OK', cancelLabel = 'Cancel', danger = false } = {}) {
+  return await openDialog(
+    h('p', { text: message }),
+    h('div', { class: 'row end' },
+      h('button', { class: 'btn ghost', value: 'cancel', text: cancelLabel }),
+      h('button', { class: `btn ${danger ? 'danger' : 'primary'}`, value: 'ok', text: confirmLabel }),
+    )) === 'ok';
+}
+
+/** Asks for a text. Resolves to it (trimmed), or null when cancelled. An empty answer is only accepted when multiline. */
+export async function promptDialog(title, { label, value = '', maxLength, multiline = false, confirmLabel = 'OK', cancelLabel = 'Cancel' } = {}) {
+  const input = h(multiline ? 'textarea' : 'input', { class: 'field', 'aria-label': label, maxlength: maxLength, required: !multiline, rows: multiline && 4, autofocus: true });
+  input.value = value;
+  const answer = await openDialog(
+    h('h2', { text: title }),
+    input,
+    h('div', { class: 'row end' },
+      // Not a submit button: Enter triggers the first of those.
+      h('button', { type: 'button', class: 'btn ghost', text: cancelLabel, onClick: (e) => e.target.closest('dialog').close('') }),
+      h('button', { type: 'submit', class: 'btn primary', value: 'ok', text: confirmLabel }),
+    ));
+  return answer === 'ok' && (multiline || input.value.trim()) ? input.value.trim() : null;
+}
+
+/** Choice among options: [{ value, label, hint? }]. Resolves to the value, or '' when cancelled. */
+export function chooseDialog(title, options, { cancelLabel = 'Cancel' } = {}) {
+  return openDialog(
+    h('h2', { text: title }),
+    h('div', { class: 'choices' }, options.map((o) => h('button', { class: 'choice', value: o.value },
+      h('span', { text: o.label }), o.hint && h('span', { class: 'muted small', text: o.hint })))),
+    h('div', { class: 'row end' }, h('button', { class: 'btn ghost', value: '', text: cancelLabel })),
+  );
 }
