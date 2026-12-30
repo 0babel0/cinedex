@@ -508,7 +508,7 @@ select.field {
 .choice:hover, .choice:focus-visible { background: var(--surface-2); }
 
 /* ---------- Lists ---------- */
-.mylist .actions { grid-template-columns: 1fr; }
+.mylist .actions .btn { max-width: none; }
 .card > .row:last-child { margin-bottom: 0; }
 .list-cover { flex: none; display: flex; width: 86px; }
 .list-cover .thumb { box-shadow: 0 0 0 2px var(--bg); }
