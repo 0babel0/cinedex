@@ -18,6 +18,7 @@ const DEFAULTS = {
   serverTmdbKey: '',   // TMDB key handed by the server, used instead of the personal key while connected
   syncCursor: 0,
   syncEpoch: '',       // copy of the server's database the cursor belongs to
+  receivedSeenAt: null, // date of the latest list received that was seen; null: nothing received yet from this account
   lastSyncAt: null,    // ISO-8601
 };
 

@@ -92,7 +92,7 @@ test('one account on two devices: merge, live edits, offline edits, deletion, di
   await a.page.goto(`${site.url}#/films/seen`);
   await a.page.waitForSelector('.poster-card');
   await sync(a.page);
-  assert.equal(await a.page.locator('.poster-card').count(), 3);
+  await until(async () => await a.page.locator('.poster-card').count() === 3);
   await edit(b.page, 'movie:1', { rating: 5 });
   await until(() => b.page.evaluate(() => import('./js/sync.js').then((m) => m.pendingCount()).then((n) => n === 0)));
   await sync(a.page);
@@ -112,6 +112,10 @@ test('one account on two devices: merge, live edits, offline edits, deletion, di
   // Another username, from the settings.
   await a.page.goto(`${site.url}#/settings`);
   await a.page.getByText('Compte et appareils').click();
+  await a.page.locator('.devices li').first().waitFor();
+  await a.page.locator('.server-card').evaluate((e) => e.scrollIntoView());
+  await a.page.locator('#view').evaluate((e) => { e.scrollTop -= 70; });
+  await shot(a.page, 'server-card');
   await a.page.getByRole('button', { name: 'Changer l’identifiant' }).click();
   await a.page.locator('dialog .field').fill('Alicia');
   await a.page.keyboard.press('Enter');
@@ -265,7 +269,17 @@ test('circle: short link, sending to a member, member page, following', async ()
   await shot(owner.page, 'share-members');
   await owner.page.getByRole('button', { name: 'Valider' }).click();
   await owner.page.getByText('Destinataires mis à jour').waitFor();
+  // Announced by a dot on the tab, then on the section and on the list, until the next visit.
+  const dot = (where) => friend.page.locator(`${where} .new-dot`);
+  assert.equal(await dot('.tabbar').count(), 0);
+  await sync(friend.page);
+  await dot('.tabbar [data-route=circle]').waitFor();
+  await shot(friend.page, 'new-tab');
   await friend.page.locator('.tabbar a', { hasText: 'Cercle' }).click();
+  await dot('.section-switch [data-section=received]').waitFor();
+  assert.deepEqual(await dot('.section-switch').evaluate((e) => [e.offsetWidth, e.offsetHeight]), [8, 8]);
+  await dot('.result').waitFor();
+  await until(async () => await dot('.tabbar').count() === 0);
   await friend.page.getByText('Soirée ciné').waitFor();
   await shot(friend.page, 'circle-received');
   await owner.page.evaluate((id) => import('./js/lists.js').then((m) => m.updateList(id, () => ({ name: 'Hiver', visibility: 'members' }))), listId);
@@ -274,6 +288,8 @@ test('circle: short link, sending to a member, member page, following', async ()
   await friend.page.getByText('Camille').waitFor();
   await shot(friend.page, 'circle-members');
   await friend.page.locator('.section-switch a', { hasText: 'Reçues' }).click();
+  await friend.page.getByRole('link', { name: 'Hiver' }).waitFor();
+  assert.equal(await friend.page.locator('.new-dot').count(), 0, 'seen, and an edit is not a new list');
   await friend.page.getByRole('link', { name: 'Hiver' }).click();
   await friend.page.getByText('Par Camille · 2 titres').waitFor();
   await friend.page.context().setOffline(true);

@@ -20,9 +20,9 @@ import * as settingsView from './views/settings.js';
 import * as itemView from './views/item.js';
 import * as personView from './views/person.js';
 import { isConnected } from './api.js';
-import { startSync, onRemoteChange } from './sync.js';
+import { markReceivedSeen, onNewReceived, startSync, onRemoteChange } from './sync.js';
 import { buildPage, isHeavy, keptPage } from './pages.js';
-import { trackHistory, runLeaveHook } from './nav.js';
+import { newDot, trackHistory, runLeaveHook } from './nav.js';
 import { saveScroll, restoreScroll, savedScroll, tabScroll } from './scroll.js';
 import { skeleton } from './views/sheet.js';
 
@@ -205,6 +205,8 @@ async function renderRoute({ force = false } = {}) {
     if (a.dataset.route === lastTab.split('/')[0]) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
+  // Now on screen, and not only built beside the page during a swipe.
+  if (path === 'circle/received') markReceivedSeen().catch(console.error);
   prepareNeighbours();
   // Arrow / Page keys scroll the focused element: the view, unless the page focused a field.
   if (matchMedia('(pointer: fine)').matches && !viewEl.contains(document.activeElement)) viewEl.focus({ preventScroll: true });
@@ -487,6 +489,14 @@ async function start() {
   onRemoteChange(({ rejected }) => {
     refreshTab();
     if (rejected) toast(t('server.rejected', { n: rejected }), { duration: 6000 });
+  });
+  onNewReceived((refs) => {
+    const tab = document.querySelector('.tabbar [data-route="circle"]');
+    tab.querySelector('.new-dot')?.remove();
+    if (refs.size) tab.append(newDot());
+    // The dot of the section on screen stays until the next visit.
+    const section = viewEl.querySelector('.section-switch [data-section="received"]');
+    if (refs.size && section && !section.querySelector('.new-dot')) section.append(newDot());
   });
   startSync();
   window.addEventListener('online', fetchMissing);

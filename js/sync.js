@@ -70,6 +70,7 @@ function schedule(delay) {
 }
 
 export function startSync() {
+  updateNews();
   onLocalChange(() => schedule(AFTER_CHANGE));
   window.addEventListener('online', quietly);
   document.addEventListener('visibilitychange', async () => {
@@ -102,13 +103,15 @@ async function run() {
     more = answer.more || pending.more;
   }
   if (Date.now() - configAt > CONFIG_EVERY) {
-    const [config, received, user] = await Promise.all([call('GET', 'config'), call('GET', 'received'), call('GET', 'me')]);
+    const [config, user] = await Promise.all([call('GET', 'config'), call('GET', 'me')]);
     if (!stillHere()) return;
     configAt = Date.now();
     if (config.tmdbKey !== getSetting('serverTmdbKey')) { await setSetting('serverTmdbKey', config.tmdbKey); changed = true; }
     await setSetting('server', { ...getSetting('server'), user });
-    await storeReceived(received);
   }
+  const received = await call('GET', 'received');
+  if (!stillHere()) return;
+  await storeReceived(received);
   await setSetting('lastSyncAt', new Date().toISOString());
   if (changed || rejected) dataListeners.forEach((fn) => fn({ rejected }));
   if (changed) {
@@ -209,6 +212,30 @@ async function storeReceived(lists) {
     return list && { store: 'received', value: { ...list, ref: String(l.ref), owner: String(l.owner), via: l.via, receivedAt: l.receivedAt } };
   });
   await db.write([{ store: 'received', clear: true }, ...ops.filter(Boolean)]);
+  // First answer of this account on this device: what is already there isn't news.
+  if (getSetting('receivedSeenAt') === null) await markReceivedSeen();
+  await updateNews();
+}
+
+let news = new Set(); // refs of the lists sent by a member and not seen yet
+const newsListeners = new Set();
+export const newReceived = () => news;
+/** fn(refs) whenever the lists not seen yet change. */
+export function onNewReceived(fn) { newsListeners.add(fn); }
+
+export async function updateNews() {
+  const seenAt = getSetting('receivedSeenAt');
+  // A list followed from a link was added by the user: not news.
+  const lists = isConnected() && seenAt !== null ? await getReceived() : [];
+  news = new Set(lists.filter((l) => l.via === 'share' && String(l.receivedAt) > seenAt).map((l) => l.ref));
+  newsListeners.forEach((fn) => fn(news));
+}
+
+/** The user has the lists received under the eyes. */
+export async function markReceivedSeen() {
+  const latest = String((await getReceived())[0]?.receivedAt ?? '');
+  if (latest > (getSetting('receivedSeenAt') ?? '') || getSetting('receivedSeenAt') === null) await setSetting('receivedSeenAt', latest);
+  await updateNews();
 }
 
 /** Copies kept on the device, latest first. */
@@ -235,6 +262,7 @@ export async function useAccount(server, { replace = false } = {}) {
   if (!replace) await queueEverything();
   await setSetting('syncCursor', 0);
   await setSetting('lastSyncAt', null);
+  await setSetting('receivedSeenAt', null);
   await setSetting('lastAccount', { url: server.url, id: server.user.id });
   configAt = 0;
   await setSetting('server', server);
@@ -246,7 +274,7 @@ export async function disconnect({ wipe = false } = {}) {
   clearTimeout(timer);
   await setSetting('server', null);
   await running?.catch(() => {}); // a sync in progress stops at its next step
-  for (const [key, value] of Object.entries({ serverTmdbKey: '', syncCursor: 0, lastSyncAt: null, listLinks: {} })) await setSetting(key, value);
+  for (const [key, value] of Object.entries({ serverTmdbKey: '', syncCursor: 0, lastSyncAt: null, listLinks: {}, receivedSeenAt: null })) await setSetting(key, value);
   await db.write([{ store: 'outbox', clear: true }, { store: 'received', clear: true }, ...(wipe ? wipeOps() : [])]);
   if (wipe) await setSetting('lastAccount', null);
   if (server?.token) call('POST', 'logout', undefined, server).catch(() => {}); // unreachable: can be revoked from another device

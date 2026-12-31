@@ -62,11 +62,14 @@ export function backLink(fallbackHash) {
   });
 }
 
-/** Switch between the sections of a tab (see TAB_SECTIONS in app.js). sections: [{ id, label }]. */
+/** Red dot next to a label: something new. */
+export const newDot = () => h('span', { class: 'new-dot', role: 'img', 'aria-label': t('circle.new') });
+
+/** Switch between the sections of a tab (see TAB_SECTIONS in app.js). sections: [{ id, label, isNew? }]. */
 export function sectionTabs(route, sections, current) {
-  return h('nav', { class: 'section-switch segmented' }, sections.map(({ id, label }) => h('a', {
-    href: `#/${route}/${id}`, 'aria-current': id === current && 'page', text: label,
+  return h('nav', { class: 'section-switch segmented' }, sections.map(({ id, label, isNew }) => h('a', {
+    href: `#/${route}/${id}`, 'aria-current': id === current && 'page', text: label, dataset: { section: id },
     // Not a step in the history: "back" leaves the tab instead of walking through its sections.
     onClick: (e) => { e.preventDefault(); if (id !== current) replaceRoute(`#/${route}/${id}`); },
-  })));
+  }, isNew && newDot())));
 }

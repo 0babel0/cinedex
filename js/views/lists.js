@@ -25,12 +25,12 @@ export async function render() {
     h('div', { class: 'center' }, create));
 }
 
-export function listRow(list, stored, { href, sub, after }) {
+export function listRow(list, stored, { href, sub, mark, after }) {
   return h('li', { class: 'row-item' },
     h('a', { class: 'result', href },
       listCover(list.items, stored),
       h('span', { class: 'result-text' },
-        h('span', { class: 'result-title', text: list.name }),
+        h('span', { class: 'result-title', text: list.name }, mark && ' ', mark),
         h('span', { class: 'result-sub', text: [countText(list.items.length), sub].filter(Boolean).join(' · ') }))),
     after);
 }

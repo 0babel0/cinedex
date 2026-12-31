@@ -11,7 +11,7 @@ import { field } from './sheet.js';
 /** onAccount: called when the user connects or disconnects (the page shows other things). */
 export function serverSection(onAccount) {
   const card = h('section', { class: 'card server-card' });
-  const draw = (...content) => { card.replaceChildren(); append(card, h('h2', { text: t('server.title') }), ...content); };
+  const draw = (...content) => { card.replaceChildren(); append(card, h('h2', { text: t(getSetting('server') ? 'server.titleConnected' : 'server.title') }), ...content); };
   if (isConnected()) draw(account(onAccount));
   else if (getSetting('server')) draw(h('p', { class: 'status', dataset: { kind: 'warn' }, text: t('server.expired') }), form(onAccount), leaveButton(onAccount));
   else {
@@ -148,7 +148,7 @@ function account(onAccount) {
   const devices = h('ul', { class: 'devices' });
   const details = h('details', { class: 'guide', onToggle: () => details.open && showDevices(devices) },
     h('summary', { text: t('server.account') }),
-    h('h3', { text: t('server.devices') }), devices,
+    h('h4', { text: t('server.devices') }), devices,
     h('div', { class: 'row wrap' },
       button(t('server.changeUsername'), () => changeUsername(onAccount)),
       button(t('server.changePassword'), changePassword),
@@ -158,7 +158,7 @@ function account(onAccount) {
     h('p', {}, h('strong', { text: user.username }), h('span', { class: 'muted', text: ` · ${url.replace(/^https:\/\//, '')}` })),
     status,
     h('div', { class: 'row wrap' }, again, leaveButton(onAccount)),
-    h('h2', { text: t('server.visibility') }), visibility, hint,
+    h('h3', { text: t('server.visibility') }), visibility, hint,
     details,
   ];
 }

@@ -2,10 +2,10 @@
 
 import { t } from '../i18n.js';
 import { call, serverErrorText } from '../api.js';
-import { getReceived, refreshReceived } from '../sync.js';
+import { getReceived, markReceivedSeen, newReceived, refreshReceived } from '../sync.js';
 import { posterIds } from '../posters.js';
 import { h } from '../ui.js';
-import { sectionTabs } from '../nav.js';
+import { newDot, sectionTabs } from '../nav.js';
 import { countText, listRow } from './lists.js';
 
 const SECTIONS = { received, members };
@@ -15,7 +15,7 @@ export async function render({ params }) {
   const section = params[0];
   return h('section', { class: 'page' },
     h('h1', { class: 'page-title', text: t('nav.circle') }),
-    sectionTabs('circle', Object.keys(SECTIONS).map((id) => ({ id, label: t(`circle.${id}`) })), section),
+    sectionTabs('circle', Object.keys(SECTIONS).map((id) => ({ id, label: t(`circle.${id}`), isNew: id === 'received' && newReceived().size > 0 })), section),
     await SECTIONS[section]());
 }
 
@@ -32,10 +32,16 @@ function refreshing(draw, refresh) {
 async function received() {
   const stored = await posterIds();
   let lists = await getReceived();
+  const fresh = new Set(newReceived()); // stay marked during this visit
   const draw = () => (lists.length ? h('ul', { class: 'results' }, lists.map((l) => listRow(l, stored, {
-    href: `#/received/${encodeURIComponent(l.ref)}`, sub: l.owner,
+    href: `#/received/${encodeURIComponent(l.ref)}`, sub: l.owner, mark: fresh.has(l.ref) && newDot(),
   }))) : empty(t('circle.noReceived')));
-  return refreshing(draw, async () => { await refreshReceived(); lists = await getReceived(); });
+  return refreshing(draw, async () => {
+    await refreshReceived();
+    lists = await getReceived();
+    newReceived().forEach((ref) => fresh.add(ref));
+    if (/^#\/circle(\/received)?$/.test(location.hash)) await markReceivedSeen();
+  });
 }
 
 async function members() {

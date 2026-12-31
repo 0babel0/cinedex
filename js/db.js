@@ -14,8 +14,8 @@ const OPEN_TIMEOUT = 5000;
 
 let dbPromise = null;
 
-// Changes whenever something the pages show may have changed.
-const SHOWN = ['items', 'posters', 'lists', 'received'];
+// Changes whenever something the pages kept by pages.js show may have changed.
+const SHOWN = ['items', 'posters', 'lists'];
 let version = 0;
 export const dataVersion = () => version;
 
