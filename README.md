@@ -173,8 +173,10 @@ domain name reachable by the members. The image is built for amd64 and arm64.
 1. Copy [`server/compose.example.yml`](server/compose.example.yml) as `compose.yml` and
    [`server/.env.example`](server/.env.example) as `.env` into the same folder.
 2. Fill in `.env`: at least `CINEDEX_HOST` and `INVITE_CODE` (`openssl rand -hex 12` makes a good one).
-3. `docker compose up -d`
-4. In Cinedex: **Settings → Server → Connect to a server**, then **New account**.
+3. Create the data folder. The server doesn't run as root: the folder has to belong to user 1000.
+   `mkdir data && sudo chown 1000:1000 data`
+4. `docker compose up -d`
+5. In Cinedex: **Settings → Server → Connect to a server**, then **New account**.
 
 Empty `INVITE_CODE` once everybody has joined: nobody else can register.
 
@@ -184,7 +186,7 @@ docker compose exec cinedex node server/cli.js reset-password <user>  # prints a
 docker compose exec cinedex node server/cli.js delete-user <user>
 ```
 
-Everything is in one SQLite file in the `/data` volume, copied once a day to `/data/backups` (7 kept).
+Everything is in one SQLite file, `data/cinedex.db`, copied once a day to `data/backups` (7 kept).
 To restore one: stop the container, put the copy back as `cinedex.db` and remove `cinedex.db-wal` and
 `cinedex.db-shm`. The devices notice it and send again what the copy misses (titles
 deleted since then come back).

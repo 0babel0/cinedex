@@ -14,7 +14,7 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       TRUST_PROXY: "true" # the address of the visitor comes from Traefik
     volumes:
-      - data:/data
+      - ./data:/data # must belong to user 1000 (see README.md)
     networks:
       - proxy
     read_only: true
@@ -27,9 +27,6 @@ services:
       traefik.http.routers.cinedex.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
       traefik.http.routers.cinedex.tls: "true"
       traefik.http.services.cinedex.loadbalancer.server.port: "8080"
-
-volumes:
-  data:
 
 networks:
   proxy:
