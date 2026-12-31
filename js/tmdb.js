@@ -48,7 +48,7 @@ export function keyType(key) {
 
 /** Key in use: the user's own one, else the one handed by their server. Empty when there is none. */
 export function tmdbKey() {
-  return getSetting('tmdbKey') || getSetting('serverTmdbKey');
+  return getSetting('serverTmdbKey') || getSetting('tmdbKey');
 }
 
 export async function tmdbFetch(path, params = {}, { key = tmdbKey(), signal } = {}) {

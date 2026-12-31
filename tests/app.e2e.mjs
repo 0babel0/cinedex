@@ -64,6 +64,49 @@ test('sections: remembered by the tab, not stacked in the history, reachable by 
   await context.close();
 });
 
+test('large diary: back from a title at the same place, with up-to-date tabs', async () => {
+  const { context, page, errors } = await phone(browser);
+  const long = (i) => (i % 3 ? `Titre ${i}` : `Titre ${i} avec un nom bien trop long pour une ligne`);
+  await seedV1(page, site.url, Array.from({ length: 400 }, (_, i) => item(`movie:${i + 1}`, { title: long(i + 1) })));
+  await page.goto(site.url);
+  await page.waitForSelector('.poster-card');
+  await page.evaluate(async () => {
+    for (let y = 0; y <= 9000; y += 300) { document.querySelector('#view').scrollTop = y; await new Promise(requestAnimationFrame); }
+  });
+  await page.waitForTimeout(300);
+  const middle = () => page.evaluate(() => {
+    const card = document.elementsFromPoint(200, 430).find((e) => e.closest('.poster-card')).closest('.poster-card');
+    return { href: card.getAttribute('href'), top: Math.round(card.getBoundingClientRect().top) };
+  });
+  const before = await middle();
+  await page.evaluate((href) => { location.hash = href; }, before.href);
+  await page.locator('.detail-titles').waitFor();
+  const id = decodeURIComponent(before.href.split('/').pop());
+  await page.evaluate((id) => import('./js/items.js').then((m) => m.updateItem(id, { rating: 5 })), id);
+  await page.goBack();
+  await page.waitForSelector('.poster-card');
+  await page.waitForTimeout(1500);
+  assert.deepEqual(await middle(), before);
+  assert.match(await page.locator(`.poster-card[href="${before.href}"]`).innerText(), /★ 5/);
+  // Kept as is while nothing changes, built again after a change.
+  const mark = () => page.evaluate(() => { document.querySelector('.list-page').dataset.mark = '1'; });
+  const marked = () => page.locator('.list-page[data-mark]').count();
+  const tab = async (name, ready) => { await page.locator('.tabbar a', { hasText: name }).click(); await page.waitForSelector(ready); };
+  await mark();
+  await tab('Stats', '.tiles');
+  await tab('Films', '.poster-card');
+  assert.equal(await marked(), 1);
+  await page.waitForTimeout(400); // end of the enter animation
+  assert.deepEqual(await middle(), before);
+  await tab('Stats', '.tiles');
+  await page.evaluate(() => import('./js/items.js').then((m) => m.deleteItem('movie:1')));
+  await tab('Films', '.poster-card');
+  assert.equal(await marked(), 0);
+  assert.match(await page.locator('.count').innerText(), /399/);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
 test('lists: create, fill, reorder, share as a link, open and save it elsewhere', async () => {
   const { page, errors, context } = await phone(browser, { permissions: ['clipboard-read', 'clipboard-write'] });
   await seedV1(page, site.url, [item('movie:603', { title: 'Matrix' }), item('movie:550', { title: 'Fight Club', status: 'watchlist' }), item('tv:1399', { title: 'Game of Thrones' })], { tmdbKey: TMDB_KEY });

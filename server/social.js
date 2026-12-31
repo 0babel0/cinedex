@@ -3,6 +3,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { isListId } from '../js/schema.js';
+import { diaryTotals } from '../js/totals.js';
 import { transaction } from './db.js';
 import { ApiError } from './errors.js';
 
@@ -54,11 +55,14 @@ export function createSocial(db) {
       const member = q.user.get(id);
       if (!member || member.visibility === 'hidden') throw new ApiError(404, 'member_not_found');
       const level = LEVEL[member.visibility];
+      const watched = level < LEVEL.diary ? null : diary(member.id).filter((i) => i.status === 'watched');
+      const totals = watched && diaryTotals(watched);
       return {
         id: member.id,
         username: member.username,
         lists: lists(member.id).map(publicList),
-        diary: level < LEVEL.diary ? null : diary(member.id).filter((i) => i.status === 'watched').map((i) => ({
+        minutes: totals && totals.movieMinutes + totals.showMinutes,
+        diary: watched && watched.map((i) => ({
           id: i.id, title: i.title, year: i.year, posterPath: i.posterPath, rating: i.rating,
           ...(level >= LEVEL.full ? { notes: i.notes, tags: i.tags, watches: i.watches } : {}),
         })),

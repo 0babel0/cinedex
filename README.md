@@ -154,12 +154,12 @@ A small server you can host yourself, for you and the people you invite. It adds
   everything: it works offline, or with the server down, and catches up later. When the same entry was
   edited on two devices, the latest edit wins;
 - **a "Circle" tab**: lists sent to you, and what the other members chose to show: nothing, their
-  lists (default), their diary (titles and stars), or everything (comments, tags and dates too).
+  lists (default), their diary (titles, stars and total hours), or everything (comments, tags and dates too).
   The server filters, not the app;
 - **short links** to lists: anyone can open them, without an account or a TMDB key. They follow your
   edits, and you can turn them off;
-- **the TMDB key** for everyone, if you put yours on the server. It is copied to the members' devices,
-  so they can read it. Check that this fits the
+- **the TMDB key** for everyone, if you put yours on the server: it replaces the personal key while
+  connected. It is copied to the members' devices, so they can read it. Check that this fits the
   [TMDB API terms](https://www.themoviedb.org/api-terms-of-use); otherwise leave it empty and
   each member uses their own.
 
@@ -178,12 +178,13 @@ domain name reachable by the members. The image is built for amd64 and arm64.
 4. `docker compose up -d`
 5. In Cinedex: **Settings → Server → Connect to a server**, then **New account**.
 
-Empty `INVITE_CODE` once everybody has joined: nobody else can register.
+Once everybody has joined, close the registrations: leave `INVITE_CODE` empty in `.env` and run
+`docker compose up -d` again. Existing accounts keep working.
 
 ```sh
 docker compose exec cinedex node server/cli.js users
 docker compose exec cinedex node server/cli.js reset-password <user>  # prints a new one
-docker compose exec cinedex node server/cli.js delete-user <user>
+docker compose exec cinedex node server/cli.js delete-user <user>     # with everything they stored there
 ```
 
 Everything is in one SQLite file, `data/cinedex.db`, copied once a day to `data/backups` (7 kept).
@@ -195,6 +196,7 @@ deleted since then come back).
 
 - Passwords are hashed with scrypt; the app never stores them. Each device has its own random token,
   stored hashed on the server, that you can revoke from another device.
+- Members change their username or password in **Settings → Server → Account**.
 - Failed logins are limited per address and per account.
 - The server is reachable from the app's address only (CORS), apart from shared lists.
 - The administrator of a server can read what its members store there.
@@ -232,9 +234,10 @@ Code map:
 
 | Path | Role |
 | --- | --- |
-| `js/app.js` | startup, hash router, service worker registration |
+| `js/app.js` | startup, hash router, swipe between tabs, service worker registration |
+| `js/pages.js` | heavy tabs kept ready between two visits |
 | `js/db.js`, `js/items.js`, `js/posters.js` | IndexedDB, entries, poster Blobs |
-| `js/runtimes.js` | watch time, season lengths |
+| `js/runtimes.js`, `js/totals.js` | season lengths, watch time (totals shared with the server) |
 | `js/tmdb.js` | TMDB client (v3 key or v4 token) |
 | `js/schema.js` | data model and validation, shared with the server |
 | `js/lists.js`, `js/listcode.js`, `js/listshare.js` | lists, link format, sharing |

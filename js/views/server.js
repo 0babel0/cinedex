@@ -16,7 +16,7 @@ export function serverSection(onAccount) {
   else if (getSetting('server')) draw(h('p', { class: 'status', dataset: { kind: 'warn' }, text: t('server.expired') }), form(onAccount), leaveButton(onAccount));
   else {
     draw(h('p', { class: 'muted', text: t('server.help') }),
-      h('button', { type: 'button', class: 'btn', text: t('server.connect'), onClick: () => { draw(form(onAccount)); card.querySelector('input').focus(); } }));
+      h('button', { type: 'button', class: 'btn', text: t('server.connect'), onClick: () => { draw(form(onAccount)); card.querySelector('#server-url').focus(); } }));
   }
   return card;
 }
@@ -25,28 +25,32 @@ const button = (label, onClick, kind = '') => h('button', { type: 'button', clas
 
 // ---------- Connection ----------
 
+/** Logging in or creating an account: two separate forms, so that password managers tell them apart. */
 function form(onAccount) {
   const last = getSetting('server');
-  const input = (name, attrs) => h('input', { class: 'field', name, id: `server-${name}`, required: true, autocapitalize: 'off', spellcheck: 'false', ...attrs });
-  const url = input('url', { inputmode: 'url', autocomplete: 'url', placeholder: 'cinedex.example.com' });
-  url.value = last?.url.replace(/^https:\/\//, '') ?? '';
-  const username = input('username', { autocomplete: 'username', maxlength: 24 });
-  username.value = last?.user.username ?? '';
-  const password = input('password', { type: 'password', autocomplete: 'current-password', minlength: 8, maxlength: 200 });
-  const invite = input('invite', { autocomplete: 'off' });
-  const inviteField = field(t('server.invite'), invite, invite.id);
-  const status = h('p', { class: 'status', role: 'status' });
-  const submit = h('button', { type: 'submit', class: 'btn primary' });
-
-  let isNew = false;
-  const setMode = (mode) => {
-    isNew = mode === 'register';
-    inviteField.hidden = !isNew;
-    invite.required = isNew;
-    password.autocomplete = isNew ? 'new-password' : 'current-password';
-    submit.textContent = t(isNew ? 'server.register' : 'server.login');
+  const typed = { url: last?.url.replace(/^https:\/\//, '') ?? '', username: last?.user.username ?? '' };
+  const box = h('div', { class: 'server-form' });
+  const show = (mode) => {
+    const old = box.querySelector('form');
+    if (old) for (const name of Object.keys(typed)) typed[name] = old.elements[name].value;
+    const next = accountForm(mode === 'register', typed, onAccount);
+    if (old) old.replaceWith(next); else box.append(next);
   };
-  setMode('login');
+  box.append(segmented('server-mode', [{ value: 'login', label: t('server.haveAccount') }, { value: 'register', label: t('server.newAccount') }], 'login', show));
+  show('login');
+  return box;
+}
+
+function accountForm(isNew, typed, onAccount) {
+  const input = (name, attrs) => h('input', { class: 'field', type: 'text', name, id: `server-${name}`, required: true, autocapitalize: 'off', spellcheck: 'false', ...attrs });
+  const url = input('url', { inputmode: 'url', autocomplete: 'url', placeholder: 'cinedex.example.com' });
+  url.value = typed.url;
+  const username = input('username', { autocomplete: 'username', maxlength: 24 });
+  username.value = typed.username;
+  const password = input('password', { type: 'password', autocomplete: isNew ? 'new-password' : 'current-password', minlength: 8, maxlength: 200 });
+  const invite = isNew && input('invite', { autocomplete: 'off' });
+  const status = h('p', { class: 'status', role: 'status' });
+  const submit = h('button', { type: 'submit', class: 'btn primary', text: t(isNew ? 'server.register' : 'server.login') });
 
   const send = async (e) => {
     e.preventDefault();
@@ -78,12 +82,11 @@ function form(onAccount) {
     }
   };
 
-  return h('form', { class: 'server-form', onSubmit: send },
-    segmented('server-mode', [{ value: 'login', label: t('server.haveAccount') }, { value: 'register', label: t('server.newAccount') }], 'login', setMode),
+  return h('form', { method: 'post', onSubmit: send },
     field(t('server.url'), url, url.id),
+    invite && field(t('server.invite'), invite, invite.id),
     field(t('server.username'), username, username.id),
     field(t('server.password'), password, password.id),
-    inviteField,
     h('p', { class: 'muted small', text: t('server.mergeHint') }),
     submit, status);
 }
@@ -147,6 +150,7 @@ function account(onAccount) {
     h('summary', { text: t('server.account') }),
     h('h3', { text: t('server.devices') }), devices,
     h('div', { class: 'row wrap' },
+      button(t('server.changeUsername'), () => changeUsername(onAccount)),
       button(t('server.changePassword'), changePassword),
       button(t('server.deleteAccount'), () => deleteAccount(onAccount), 'ghost danger-text')));
 
@@ -174,8 +178,23 @@ async function showDevices(ul) {
 }
 
 const askPassword = (title, autocomplete) => promptDialog(title, {
-  label: t('server.password'), type: 'password', autocomplete, minLength: 8, maxLength: 200, cancelLabel: t('item.cancel'),
+  label: t('server.password'), type: 'password', autocomplete, username: getSetting('server').user.username, minLength: 8, maxLength: 200, cancelLabel: t('item.cancel'),
 });
+
+async function changeUsername(onAccount) {
+  const { user } = getSetting('server');
+  const username = await promptDialog(t('server.newUsername'), { label: t('server.username'), value: user.username, maxLength: 24, cancelLabel: t('item.cancel') });
+  if (!username || username === user.username) return;
+  const password = await askPassword(t('server.currentPassword'), 'current-password');
+  if (!password) return;
+  try {
+    await call('PATCH', 'me', { username, password });
+    const me = await call('GET', 'me');
+    await setSetting('server', { ...getSetting('server'), user: me });
+    toast(t(me.username === user.username ? 'server.tooOld' : 'server.usernameChanged', { name: me.username }), { duration: 5000 });
+    onAccount();
+  } catch (err) { toast(serverErrorText(err)); }
+}
 
 async function changePassword() {
   const password = await askPassword(t('server.currentPassword'), 'current-password');

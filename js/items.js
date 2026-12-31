@@ -121,11 +121,6 @@ export function markWatched(item, date = today()) {
   });
 }
 
-/** Number of viewings. A watched title without any date was seen once, at an unknown date. */
-export function viewCount(item) {
-  return Math.max(1, item.watches?.length || 0);
-}
-
 /** Most recent watch date (YYYY-MM-DD) or null. */
 export function lastWatch(item) {
   return item.watches?.length ? item.watches[item.watches.length - 1] : null;

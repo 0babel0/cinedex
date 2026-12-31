@@ -16,7 +16,8 @@ export function render(ctx = {}) {
       backLink(`#/${back}`),
       h('h1', { class: 'page-title', text: t('settings.title') }),
     ),
-    keySection(),
+    // The server provides the key: the personal one, if any, is kept for later.
+    !(isConnected() && getSetting('serverTmdbKey')) && keySection(),
     h('section', { class: 'card' },
       h('h2', { text: t('settings.language') }),
       segmented('lang', LANGS.map((l) => ({ value: l, label: l === 'fr' ? 'Français' : 'English' })),
@@ -38,22 +39,22 @@ export function render(ctx = {}) {
 
 function keySection() {
   const input = h('input', {
-    class: 'field mono', type: 'password', id: 'tmdb-key', autocomplete: 'off',
+    // Not a password field: password managers would take the key for one.
+    class: 'field mono masked', type: 'text', id: 'tmdb-key', autocomplete: 'off',
     autocapitalize: 'off', spellcheck: 'false', placeholder: t('settings.keyPlaceholder'),
   });
   input.value = getSetting('tmdbKey');
 
   const toggle = h('button', { type: 'button', class: 'btn ghost small', text: t('settings.show') });
   toggle.addEventListener('click', () => {
-    const show = input.type === 'password';
-    input.type = show ? 'text' : 'password';
-    toggle.textContent = show ? t('settings.hide') : t('settings.show');
+    const masked = input.classList.toggle('masked');
+    toggle.textContent = t(masked ? 'settings.show' : 'settings.hide');
   });
 
   const status = h('p', { class: 'status', role: 'status' });
   const setStatus = (text, kind = '') => { status.textContent = text; status.dataset.kind = kind; };
   const current = getSetting('tmdbKey');
-  const showKey = () => { const key = getSetting('tmdbKey'); setStatus(key ? t('settings.keyStored', { type: keyType(key) || '?' }) : t(getSetting('serverTmdbKey') ? 'settings.keyServer' : 'settings.keyNone')); };
+  const showKey = () => { const key = getSetting('tmdbKey'); setStatus(key ? t('settings.keyStored', { type: keyType(key) || '?' }) : t('settings.keyNone')); };
   showKey();
 
   const save = h('button', { type: 'submit', class: 'btn primary', text: t('settings.saveTest') });

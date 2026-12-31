@@ -1,10 +1,12 @@
 // "Stats" tab. Charts are plain HTML/CSS bars (no library).
 
 import { t, lang } from '../i18n.js';
-import { getAllItems, viewCount } from '../items.js';
-import { fetchMissingRuntimes, seasonsSeen, showMinutes } from '../runtimes.js';
+import { getAllItems } from '../items.js';
+import { fetchMissingRuntimes } from '../runtimes.js';
+import { diaryTotals, seasonsSeen, showMinutes, viewCount } from '../totals.js';
 import { h } from '../ui.js';
 import { formatRating } from '../components.js';
+import { formatHours } from './sheet.js';
 
 export async function render() {
   const load = async () => statsSection((await getAllItems()).filter((i) => i.status === 'watched'));
@@ -24,12 +26,8 @@ export async function render() {
 function statsSection(watched) {
   if (!watched.length) return h('div', { class: 'empty' }, h('p', { text: t('stats.empty') }));
 
-  const movies = watched.filter((i) => i.type === 'movie');
   const shows = watched.filter((i) => i.type === 'tv');
-  // Movie rewatches count: each viewing adds the runtime again. A show counts once, up to the last
-  // season seen (its dates may be the seasons of a single run).
-  const movieMinutes = movies.reduce((sum, m) => sum + (m.runtime || 0) * viewCount(m), 0);
-  const tvMinutes = shows.reduce((sum, s) => sum + (showMinutes(s) || 0), 0);
+  const totals = diaryTotals(watched);
   const noSeason = shows.filter((s) => !seasonsSeen(s)).length;
   const noRuntime = shows.filter((s) => seasonsSeen(s) && !showMinutes(s)).length;
   const rated = watched.filter((i) => i.rating != null);
@@ -38,14 +36,13 @@ function statsSection(watched) {
   const undated = watched.filter((i) => !i.watches?.length).length;
 
   const nf = new Intl.NumberFormat(lang());
-  const hours = (min) => `${nf.format(Math.round(min / 60))} h`;
   const tiles = h('div', { class: 'tiles' },
-    tile(nf.format(movies.length), t('stats.movies')),
-    tile(nf.format(shows.length), t('stats.shows')),
+    tile(nf.format(totals.movies), t('stats.movies')),
+    tile(nf.format(totals.shows), t('stats.shows')),
     tile(avg == null ? '—' : formatRating(Math.round(avg * 10) / 10), t('stats.avgRating')),
-    tile(hours(movieMinutes + tvMinutes), t('stats.hoursTotal')),
-    tile(hours(movieMinutes), t('stats.hours')),
-    tile(hours(tvMinutes), t('stats.hoursShows')),
+    tile(formatHours(totals.movieMinutes + totals.showMinutes), t('stats.hoursTotal')),
+    tile(formatHours(totals.movieMinutes), t('stats.hours')),
+    tile(formatHours(totals.showMinutes), t('stats.hoursShows')),
   );
 
   // Rating distribution: 0.5 → 5.

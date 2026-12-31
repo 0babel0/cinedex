@@ -14,6 +14,11 @@ const OPEN_TIMEOUT = 5000;
 
 let dbPromise = null;
 
+// Changes whenever something the pages show may have changed.
+const SHOWN = ['items', 'posters', 'lists', 'received'];
+let version = 0;
+export const dataVersion = () => version;
+
 /**
  * Opens (once) the database. The connection can die while the app sleeps in the background:
  * the cached promise is dropped whenever that happens, so that the next access reopens it.
@@ -59,6 +64,7 @@ export function openDB() {
 
 /** Starts a transaction, reopening the database once if the cached connection is dead. */
 async function begin(names, mode) {
+  if (mode === 'readwrite' && [names].flat().some((n) => SHOWN.includes(n))) version++;
   const db = await openDB();
   try {
     return db.transaction(names, mode);
@@ -79,7 +85,11 @@ function promisify(req) {
 /** Resolves once the transaction is committed (a successful request alone can still be rolled back). */
 function committed(tx) {
   return new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve();
+    tx.oncomplete = () => {
+      // Again once done: a page may have read the previous data since the start of the transaction.
+      if (tx.mode === 'readwrite' && [...tx.objectStoreNames].some((n) => SHOWN.includes(n))) version++;
+      resolve();
+    };
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error || new Error('Transaction aborted'));
   });

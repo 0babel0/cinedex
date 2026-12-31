@@ -3,21 +3,8 @@
 
 import * as db from './db.js';
 import { getAllItems } from './items.js';
+import { changeOps } from './outbox.js';
 import { getSeasonRuntimes, tmdbKey } from './tmdb.js';
-
-/** Number of seasons seen; null when the entry doesn't tell (in progress or dropped, no last season). */
-export function seasonsSeen(item) {
-  if (item.lastSeason) return item.lastSeason;
-  if (item.seriesStatus === 'watching' || item.seriesStatus === 'dropped') return null;
-  return item.seasonRuntimes?.length || item.seasons || null;
-}
-
-/** Minutes spent on a TV show: every season up to the last one seen, once. null when unknown. */
-export function showMinutes(item) {
-  const seen = seasonsSeen(item);
-  if (!seen) return null;
-  return (item.seasonRuntimes || []).slice(0, seen).reduce((sum, m) => sum + (m || 0), 0) || null;
-}
 
 function isMissing(item) {
   if (item.type !== 'tv' || item.status !== 'watched') return false;
@@ -45,7 +32,7 @@ async function run() {
       await db.update('items', item.id, (current) => {
         if (!current) throw new Error(`No item ${item.id}`); // deleted meanwhile
         return { ...current, seasonRuntimes };
-      });
+      }, changeOps('item', [item.id])); // the server needs them for the total shown to other members
       stored = true;
       if (!isMissing({ ...item, seasonRuntimes })) continue;
     } catch (err) {

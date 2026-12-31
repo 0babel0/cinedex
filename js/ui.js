@@ -94,11 +94,13 @@ export async function confirmDialog(message, { confirmLabel = 'OK', cancelLabel 
 }
 
 /** Asks for a text. Resolves to it (trimmed), or null when cancelled. An empty answer is only accepted when multiline. */
-export async function promptDialog(title, { label, value = '', maxLength, multiline = false, type = 'text', autocomplete = 'off', minLength, confirmLabel = 'OK', cancelLabel = 'Cancel' } = {}) {
+export async function promptDialog(title, { label, value = '', maxLength, multiline = false, type = 'text', autocomplete = 'off', username, minLength, confirmLabel = 'OK', cancelLabel = 'Cancel' } = {}) {
   const input = h(multiline ? 'textarea' : 'input', { class: 'field', type: !multiline && type, autocomplete, minlength: minLength, 'aria-label': label, maxlength: maxLength, required: !multiline, rows: multiline && 4, autofocus: true });
   input.value = value;
   const answer = await openDialog(
     h('h2', { text: title }),
+    // Tells password managers whose password this is.
+    username && h('input', { class: 'sr-only', type: 'text', autocomplete: 'username', value: username, readonly: true, tabindex: -1, 'aria-hidden': 'true' }),
     input,
     h('div', { class: 'row end' },
       // Not a submit button: Enter triggers the first of those.

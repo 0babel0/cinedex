@@ -64,9 +64,10 @@ export function createApp(config) {
         if (!PROFILE_VISIBILITIES.includes(body.visibility)) throw new ApiError(400, 'bad_request');
         auth.setVisibility(user, body.visibility);
       }
-      if (body.newPassword !== undefined) {
+      if (body.newPassword !== undefined || body.username !== undefined) {
         await guarded(ip, user.username, () => auth.confirm(user, body.password));
-        await auth.setPassword(user, body.newPassword);
+        if (body.username !== undefined) auth.rename(user, body.username);
+        if (body.newPassword !== undefined) await auth.setPassword(user, body.newPassword);
       }
     }],
     ['DELETE', '/api/me', async ({ user, body, ip }) => {

@@ -110,6 +110,11 @@ export function formatRuntime(min) {
   return lang() === 'fr' ? `${hh} h ${mm}` : `${hh}h ${mm}m`;
 }
 
+/** Total watch time, in whole hours. */
+export function formatHours(min) {
+  return `${new Intl.NumberFormat(lang()).format(Math.round(min / 60))} h`;
+}
+
 export function formatSeasons(n) {
   return n ? t(n > 1 ? 'detail.seasons' : 'detail.season', { n }) : null;
 }

@@ -46,6 +46,8 @@ const tracked = new WeakMap(); // holder → { id, near: Set of observers seeing
 
 function onIntersect(entries, observer) {
   for (const { target, isIntersecting } of entries) {
+    // Page put aside (see pages.js): keeps the few posters it was showing, to come back at once.
+    if (!target.isConnected && target.closest('[data-kept]')) continue;
     const state = tracked.get(target);
     const before = state.near.size;
     if (isIntersecting) state.near.add(observer); else state.near.delete(observer);
@@ -81,6 +83,16 @@ function clear(holder) {
   if (!canvas) return;
   canvas.remove();
   canvas.width = canvas.height = 0; // releases the pixels now, without waiting for the GC
+}
+
+/** The posters drawn in this page stay when it leaves the document, until releasePosters(). */
+export function keepPosters(page) {
+  page.dataset.kept = 'yes';
+}
+
+export function releasePosters(page) {
+  delete page.dataset.kept;
+  if (!page.isConnected) page.querySelectorAll('.poster-canvas').forEach(clear);
 }
 
 let observers = null;

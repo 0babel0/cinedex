@@ -440,6 +440,14 @@ select.field {
   list-style: none; margin: 8px 0 0; padding: 0;
   display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 16px 12px;
 }
+.member-totals { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; font-size: .85rem; color: var(--muted); }
+.member-totals strong { color: var(--text); font-variant-numeric: tabular-nums; }
+
+/* A large diary: the browser only lays out and paints what is near the screen. */
+.page:not(.exact) .poster-grid > li { content-visibility: auto; }
+.page:not(.exact) .list-page .results > li { content-visibility: auto; }
+.poster-grid > li { contain-intrinsic-size: auto 118px auto 226px; overflow-clip-margin: 6px; }
+.list-page .results > li { contain-intrinsic-height: auto 86px; overflow-clip-margin: 8px; }
 .poster-card { display: grid; gap: 4px; color: var(--text); text-decoration: none; }
 .poster-frame {
   position: relative; display: block; aspect-ratio: 2 / 3; overflow: hidden;
@@ -681,8 +689,9 @@ body:has(.actions) .toasts { bottom: calc(var(--tabbar-h) + env(safe-area-inset-
 .form-group .form-field:last-child { margin-bottom: 18px; }
 
 /* ---------- Server, circle ---------- */
-.server-form { display: grid; gap: 14px; }
-.server-form > * { margin: 0; }
+.masked:not(:placeholder-shown) { -webkit-text-security: disc; }
+.server-form, .server-form form { display: grid; gap: 14px; }
+.server-form > *, .server-form form > * { margin: 0; }
 .server-form .segmented, .server-form .btn { justify-self: start; }
 .server-card .segmented + .small { margin-top: 8px; }
 .status:empty.fold { display: none; }

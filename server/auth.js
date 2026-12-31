@@ -44,6 +44,7 @@ export function createAuth(db, { inviteCode }) {
     byId: db.prepare('SELECT * FROM users WHERE id = ?'),
     addUser: db.prepare('INSERT INTO users (username, username_key, password, created_at) VALUES (?, ?, ?, ?)'),
     setPassword: db.prepare('UPDATE users SET password = ? WHERE id = ?'),
+    setName: db.prepare('UPDATE users SET username = ?, username_key = ? WHERE id = ?'),
     setVisibility: db.prepare('UPDATE users SET visibility = ? WHERE id = ?'),
     deleteUser: db.prepare('DELETE FROM users WHERE id = ?'),
     addSession: db.prepare('INSERT INTO sessions (user_id, token_hash, device, created_at, last_seen) VALUES (?, ?, ?, ?, ?)'),
@@ -103,6 +104,13 @@ export function createAuth(db, { inviteCode }) {
     async setPassword(user, password) {
       q.setPassword.run(await hashPassword(validPassword(password)), user.id);
       q.endOthers.run(user.id, user.session_id ?? -1);
+    },
+
+    rename(user, username) {
+      const name = validUsername(username);
+      const owner = q.byName.get(nameKey(name));
+      if (owner && owner.id !== user.id) throw new ApiError(409, 'username_taken');
+      q.setName.run(name, nameKey(name), user.id);
     },
 
     setVisibility: (user, visibility) => q.setVisibility.run(visibility, user.id),

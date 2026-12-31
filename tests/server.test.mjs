@@ -21,6 +21,7 @@ const item = (id, extra = {}) => ({
   id: `movie:${id}`, title: `Film ${id}`, year: 2000, posterPath: `/p${id}.jpg`, status: 'watched', rating: 4,
   notes: 'secret note', tags: ['secret tag'], watches: ['2026-01-01'], createdAt: T0, updatedAt: T0, ...extra,
 });
+const show = (extra = {}) => item(1, { id: 'tv:1', title: 'Show', posterPath: null, seasons: 1, seriesStatus: 'finished', seasonRuntimes: [500], ...extra });
 const list = (id, extra = {}) => ({ id, name: `Liste ${id}`, description: '', visibility: 'private', items: [{ id: 'movie:603', title: 'The Matrix', year: 1999, posterPath: '/m.jpg' }], createdAt: T0, updatedAt: T0, ...extra });
 const put = (kind, data) => ({ kind, id: data.id, updatedAt: data.updatedAt, data });
 const del = (kind, id, updatedAt) => ({ kind, id, updatedAt, data: null });
@@ -60,6 +61,38 @@ test('accounts: invitation, login, devices, password, deletion', async () => {
   assert.equal((await s.call('DELETE', '/api/me', { password: 'correct horse' }, pc.token)).status, 403);
   assert.equal((await s.call('DELETE', '/api/me', { password: 'another horse' }, pc.token)).status, 204);
   assert.equal((await s.call('GET', '/api/me', undefined, pc.token)).status, 401);
+});
+
+test('accounts: another username, and a deletion that leaves nothing behind', async () => {
+  const own = await startServer(); // the registrations of a server are limited
+  const join = async (username) => {
+    const { body } = await own.call('POST', '/api/register', { username, password: 'correct horse', invite: INVITE });
+    return { ...body.user, call: (method, url, data) => own.call(method, url, data, body.token) };
+  };
+  const [zoe, other] = [await join('Zoé'), await join('Taken')];
+  const rename = (username, password = 'correct horse') => zoe.call('PATCH', '/api/me', { username, password });
+  assert.equal((await rename('Zelda', 'wrong')).status, 403);
+  assert.equal((await rename('<b>')).body.error, 'bad_username');
+  assert.equal((await rename('tAKEN')).body.error, 'username_taken');
+  assert.equal((await rename('Zelda')).status, 204);
+  assert.equal((await rename('ZELDA')).status, 204, 'only the case changes');
+  assert.deepEqual((await zoe.call('GET', '/api/me')).body, { id: zoe.id, username: 'ZELDA', visibility: 'lists' });
+  const login = (username) => own.call('POST', '/api/login', { username, password: 'correct horse' });
+  assert.deepEqual([(await login('Zoé')).status, (await login('zelda')).status], [401, 200]);
+
+  // Every table, in both directions.
+  await zoe.call('POST', '/api/sync', { cursor: 0, changes: [put('item', item(1)), put('list', list('aaaaaaaa'))] });
+  await other.call('POST', '/api/sync', { cursor: 0, changes: [put('list', list('bbbbbbbb'))] });
+  for (const [from, listId, to] of [[zoe, 'aaaaaaaa', other], [other, 'bbbbbbbb', zoe]]) {
+    const { token } = own.db.prepare('SELECT token FROM links WHERE list_id = ?').get((await from.call('POST', `/api/lists/${listId}/link`)) && listId);
+    assert.equal((await to.call('POST', '/api/received', { token })).status, 204);
+  }
+  const rows = () => [['users', 'id'], ['sessions', 'user_id'], ['entries', 'user_id'], ['links', 'owner_id'], ['received', 'user_id'], ['received', 'owner_id']]
+    .map(([table, column]) => own.db.prepare(`SELECT count(*) AS n FROM ${table} WHERE ${column} = ?`).get(zoe.id).n);
+  assert.deepEqual(rows(), [1, 2, 2, 1, 1, 1]);
+  execFileSync(process.execPath, ['--no-warnings', 'server/cli.js', 'delete-user', 'zelda'], { env: { ...process.env, DATA_DIR: own.dir } });
+  assert.deepEqual(rows(), [0, 0, 0, 0, 0, 0]);
+  await own.stop();
 });
 
 test('nothing but the public routes answers without a session', async () => {
@@ -103,6 +136,19 @@ test('sync: two devices, conflicts and deletions', async () => {
   assert.equal((await u.sync([put('item', item(2))], d.cursor)).changes[0].data, null, 'an older copy does not bring it back');
   assert.equal((await u.sync([put('item', item(2, { updatedAt: T2 }))], d.cursor)).changes[0].data.title, 'Film 2', 'adding it again does');
   assert.equal((await (await member()).sync()).changes.length, 0, 'nothing leaks to another account');
+
+  // Season lengths found after the sync: not an edit, but the server needs them.
+  const lengths = async () => (await u.sync()).changes.find((c) => c.id === 'tv:1').data;
+  const short = show({ seasonRuntimes: null });
+  await u.sync([put('item', short)]);
+  assert.equal((await lengths()).seasonRuntimes, null);
+  await u.sync([put('item', show())]);
+  assert.deepEqual((await lengths()).seasonRuntimes, [500]);
+  // Same date but another content, or fewer lengths: the version of the server stays.
+  await u.sync([put('item', show({ rating: 1, seasonRuntimes: [500, 600] }))]);
+  await u.sync([put('item', short)]);
+  const kept = await lengths();
+  assert.deepEqual([kept.rating, kept.seasonRuntimes], [4, [500]]);
 });
 
 test('sync: clocks ahead, invalid entries, pages, restored database', async () => {
@@ -136,7 +182,7 @@ test('at most 100 lists', async () => {
 test('visibility: each level shows what it says and nothing more', async () => {
   const owner = await member('Owner');
   const viewer = await member('Viewer');
-  await owner.sync([put('item', item(1)), put('item', item(2, { status: 'watchlist' })), put('list', list('private1')), put('list', list('members1', { visibility: 'members' }))]);
+  await owner.sync([put('item', item(1, { runtime: 100 })), put('item', item(2, { status: 'watchlist' })), put('item', show()), put('list', list('private1')), put('list', list('members1', { visibility: 'members' }))]);
   const url = `/api/members/${owner.id}`;
   const see = async (visibility) => {
     await owner.call('PATCH', '/api/me', { visibility });
@@ -148,14 +194,16 @@ test('visibility: each level shows what it says and nothing more', async () => {
   assert.deepEqual([hidden.status, hidden.inList], [404, undefined]);
 
   const lists = await see('lists');
-  assert.deepEqual([lists.body.lists.map((l) => l.id), lists.body.diary, lists.inList.seen], [['members1'], null, null]);
+  assert.deepEqual([lists.body.lists.map((l) => l.id), lists.body.diary, lists.body.minutes, lists.inList.seen], [['members1'], null, null, null]);
 
   const diary = await see('diary');
-  assert.deepEqual(diary.body.diary, [{ id: 'movie:1', title: 'Film 1', year: 2000, posterPath: '/p1.jpg', rating: 4 }]);
-  assert.equal(diary.inList.seen, 1);
+  assert.deepEqual(diary.body.diary.find((d) => d.id === 'movie:1'), { id: 'movie:1', title: 'Film 1', year: 2000, posterPath: '/p1.jpg', rating: 4 });
+  assert.equal(diary.inList.seen, 2);
+  assert.equal(diary.body.minutes, 100 + 500);
 
   const full = await see('full');
-  assert.deepEqual([full.body.diary[0].notes, full.body.diary[0].tags, full.body.diary[0].watches], ['secret note', ['secret tag'], ['2026-01-01']]);
+  const film = full.body.diary.find((d) => d.id === 'movie:1');
+  assert.deepEqual([film.notes, film.tags, film.watches], ['secret note', ['secret tag'], ['2026-01-01']]);
 
   for (const r of [hidden, lists, diary]) assert.doesNotMatch(r.raw, /secret|private1|2026-01-01"\]/);
   for (const r of [lists, diary, full]) assert.doesNotMatch(r.raw, /private1|movie:2|password|scrypt/);

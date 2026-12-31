@@ -15,7 +15,7 @@ const DEFAULTS = {
   server: null,        // { url, token, user: { id, username, visibility } } once connected (see sync.js); token '' = session over
   lastAccount: null,   // { url, id } this device was last synchronised with
   listLinks: {},       // short links: list id → token
-  serverTmdbKey: '',   // TMDB key handed by the server; the personal key wins
+  serverTmdbKey: '',   // TMDB key handed by the server, used instead of the personal key while connected
   syncCursor: 0,
   syncEpoch: '',       // copy of the server's database the cursor belongs to
   lastSyncAt: null,    // ISO-8601

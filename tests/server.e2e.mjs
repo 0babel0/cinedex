@@ -10,6 +10,8 @@ import path from 'node:path';
 import { startServer, INVITE } from './server-helper.mjs';
 import { backup } from '../server/db.js';
 
+const OWN_KEY = 'f'.repeat(32);
+const tmdbKey = (page) => page.evaluate(() => import('./js/tmdb.js').then((m) => m.tmdbKey()));
 const ADDRESS = 'https://cinedex.example.com';
 let browser; let site; let server; let options;
 before(async () => {
@@ -67,7 +69,7 @@ test('one account on two devices: merge, live edits, offline edits, deletion, di
   const a = await device();
   const b = await device();
   await seedV1(a.page, site.url, [item('movie:1'), item('movie:603', { title: 'Matrix', posterPath: '/movie603.jpg' })]);
-  await seedV1(b.page, site.url, [item('movie:2', { rating: 2 })]);
+  await seedV1(b.page, site.url, [item('movie:2', { rating: 2 })], { tmdbKey: OWN_KEY });
   await a.page.goto(site.url);
   await a.page.waitForSelector('.poster-card');
   assert.equal(await a.page.locator('.tabbar a:visible').count(), 3);
@@ -75,12 +77,12 @@ test('one account on two devices: merge, live edits, offline edits, deletion, di
   await synced(a.page);
   await shot(a.page, 'server-connected');
   assert.equal(await a.page.locator('.tabbar a:visible').count(), 4);
-  assert.match(await a.page.locator('.key-form .status').textContent(), /fournie par votre serveur/);
+  assert.equal(await a.page.locator('.key-form').count(), 0, 'the server provides the key');
   await connect(b.page, 'alice');
   await synced(b.page);
   assert.deepEqual(await items(b.page), { 'movie:1': 4, 'movie:2': 2, 'movie:603': 4 });
 
-  // The server's key works on the device that had none, and the poster comes from TMDB.
+  // The server's key replaces the one of the device, and the poster comes from TMDB.
   await b.page.goto(`${site.url}#/add`);
   await b.page.locator('input[type=search]').fill('inception');
   await b.page.getByText('Inception').waitFor();
@@ -107,6 +109,18 @@ test('one account on two devices: merge, live edits, offline edits, deletion, di
   const expected = { 'movie:1': 0.5, 'movie:2': 1 };
   assert.deepEqual([await items(a.page), await items(b.page)], [expected, expected]);
 
+  // Another username, from the settings.
+  await a.page.goto(`${site.url}#/settings`);
+  await a.page.getByText('Compte et appareils').click();
+  await a.page.getByRole('button', { name: 'Changer l’identifiant' }).click();
+  await a.page.locator('dialog .field').fill('Alicia');
+  await a.page.keyboard.press('Enter');
+  await a.page.locator('dialog input[type=password]').fill('correct horse');
+  assert.equal(await a.page.locator('dialog input[autocomplete=username]').inputValue(), 'Alice');
+  await a.page.keyboard.press('Enter');
+  await a.page.getByText('Votre identifiant est maintenant Alicia').waitFor();
+  assert.equal(await a.page.locator('.server-card strong').innerText(), 'Alicia');
+
   // Leaving with the data kept: back to an app without a server, no key left behind.
   await b.page.goto(`${site.url}#/settings`);
   await b.page.getByRole('button', { name: 'Se déconnecter' }).click();
@@ -114,7 +128,9 @@ test('one account on two devices: merge, live edits, offline edits, deletion, di
   await b.page.getByRole('button', { name: 'Se connecter à un serveur' }).waitFor();
   assert.equal(await b.page.locator('.tabbar a:visible').count(), 3);
   assert.deepEqual(await items(b.page), expected);
-  assert.equal(await b.page.evaluate(() => import('./js/tmdb.js').then((m) => m.tmdbKey())), '');
+  // The personal key was only set aside.
+  assert.equal(await b.page.locator('#tmdb-key').inputValue(), OWN_KEY);
+  assert.equal(await tmdbKey(b.page), OWN_KEY);
 
   // Someone else logs in there: their data is not mixed without asking.
   await connect(b.page, 'Someone', { register: true });
@@ -203,7 +219,7 @@ test('circle: short link, sending to a member, member page, following', async ()
   const clipboard = { permissions: ['clipboard-read', 'clipboard-write'] };
   const owner = await device(undefined, clipboard);
   const friend = await device();
-  await seedV1(owner.page, site.url, [item('movie:603', { title: 'Matrix', posterPath: '/movie603.jpg', notes: 'Revu avec plaisir', tags: ['sf'] }), item('tv:1399', { title: 'Game of Thrones', rating: 3 })]);
+  await seedV1(owner.page, site.url, [item('movie:603', { title: 'Matrix', posterPath: '/movie603.jpg', notes: 'Revu avec plaisir', tags: ['sf'] }), item('tv:1399', { title: 'Game of Thrones', rating: 3, seasons: 1 })]);
   await owner.page.goto(site.url);
   await owner.page.waitForSelector('.poster-card');
   const listId = await owner.page.evaluate(async () => {
@@ -278,7 +294,17 @@ test('circle: short link, sending to a member, member page, following', async ()
   await owner.page.getByText('Aussi vos commentaires').waitFor();
   await friend.page.reload();
   await friend.page.getByText('Revu avec plaisir').waitFor();
+  // 100 minutes of Matrix, and a season whose length was found by the owner's device after the sync.
+  await until(() => owner.page.evaluate(() => Promise.all([import('./js/items.js'), import('./js/sync.js')]).then(async ([i, s]) => (await i.getItem('tv:1399')).seasonRuntimes && !await s.pendingCount())));
+  await friend.page.reload();
+  await friend.page.getByText('Revu avec plaisir').waitFor();
+  assert.equal(await friend.page.locator('.member-totals').innerText().then((s) => s.replace(/\s+/g, ' ')), '1 film 1 série 3 h au total');
   await shot(friend.page, 'member');
+  // A title opened from there still belongs to the Circle.
+  await friend.page.getByRole('link', { name: 'Matrix' }).click();
+  await friend.page.locator('.detail-titles', { hasText: 'Matrix' }).waitFor();
+  assert.equal(await friend.page.locator('.tabbar [aria-current=page]').innerText(), 'Cercle');
+  await friend.page.goBack();
   await friend.page.getByRole('link', { name: 'Hiver' }).click();
   await friend.page.getByText('Par Camille').waitFor();
 

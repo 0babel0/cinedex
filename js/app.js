@@ -21,8 +21,9 @@ import * as itemView from './views/item.js';
 import * as personView from './views/person.js';
 import { isConnected } from './api.js';
 import { startSync, onRemoteChange } from './sync.js';
+import { buildPage, isHeavy, keptPage } from './pages.js';
 import { trackHistory, runLeaveHook } from './nav.js';
-import { saveScroll, restoreScroll, tabScroll } from './scroll.js';
+import { saveScroll, restoreScroll, savedScroll, tabScroll } from './scroll.js';
 import { skeleton } from './views/sheet.js';
 
 const TABS = { add: addView, films: filmsView, circle: circleView, stats: statsView };
@@ -82,6 +83,53 @@ function safeDecode(s) {
   try { return decodeURIComponent(s); } catch { return s; }
 }
 
+/** Page of a tab: the one kept from the last visit when it is still up to date. */
+function tabPage(path) {
+  const [route, ...params] = path.split('/');
+  return keptPage(path) ?? buildPage(path, () => ROUTES[route].render({ back: path, params, query: new URLSearchParams() }));
+}
+
+function render(route, ctx) {
+  return TAB_SECTIONS[route] || (TABS[route] && !ctx.params.length) ? tabPage([route, ...ctx.params].join('/')) : ROUTES[route].render(ctx);
+}
+
+const seenPages = new WeakSet();
+/**
+ * Cards out of the screen only have an estimated height (content-visibility in app.css). A new page
+ * shown directly at a position needs the real ones; the browser then remembers them until the page
+ * leaves the document (see rememberHeights).
+ */
+function layOutExactly(page, y) {
+  const isNew = !seenPages.has(page);
+  seenPages.add(page);
+  if (!isNew || !y) return;
+  page.classList.add('exact');
+  setTimeout(() => page.classList.remove('exact'), 1000);
+}
+
+/** Notes the heights of a page about to be put aside, to find the same position when it comes back. */
+function rememberHeights(page) {
+  if (!page?.dataset.kept) return;
+  const rows = [...page.querySelectorAll('.poster-grid > li, .list-page .results > li')];
+  const heights = rows.map((row) => `auto ${row.getBoundingClientRect().height}px`); // all reads first
+  rows.forEach((row, i) => { if (row.style.containIntrinsicHeight !== heights[i]) row.style.containIntrinsicHeight = heights[i]; });
+}
+
+const whenIdle = window.requestIdleCallback ? (fn) => requestIdleCallback(fn, { timeout: 3000 }) : (fn) => setTimeout(fn, 300);
+
+/** Builds the neighbours of the tab on screen while nothing happens, so that a swipe has no work to do. */
+function prepareNeighbours() {
+  const token = renderToken;
+  setTimeout(() => whenIdle(async () => {
+    const at = tabOrder().indexOf(tabOf(currentPath));
+    if (at < 0) return;
+    for (const tab of [tabOrder()[at - 1], tabOrder()[at + 1]]) {
+      if (token !== renderToken || document.hidden || document.querySelector('.swipe-peer')) return;
+      if (tab && isHeavy(tab)) await Promise.resolve(tabPage(tabPath(tab))).catch((err) => console.warn('Tab not prepared', err));
+    }
+  }), 400);
+}
+
 /** Renders a page; a failure or a hang gives an error page with a way out, never a blank screen. */
 async function renderPage(route, ctx) {
   let timer;
@@ -89,7 +137,7 @@ async function renderPage(route, ctx) {
     timer = setTimeout(() => reject(new Error(`Rendering "${route}" timed out`)), RENDER_TIMEOUT);
   });
   try {
-    return await Promise.race([ROUTES[route].render(ctx), timeout]);
+    return await Promise.race([render(route, ctx), timeout]);
   } catch (err) {
     console.error(err);
     return errorPage(t('app.loadError'));
@@ -121,8 +169,11 @@ async function renderRoute({ force = false } = {}) {
   const nextTab = tabOrder().indexOf(tabOf(path));
   const slide = prevTab >= 0 && nextTab >= 0 && prevTab !== nextTab ? (nextTab > prevTab ? 'enter-right' : 'enter-left') : 'enter';
   saveScroll();
+  // A title sheet belongs to the tab it was opened from. Opened directly: the tab it is closest to.
+  if (tabOf(path)) lastTab = path;
+  else if (!currentPath && route === 'add') lastTab = 'add';
+  else if (!currentPath && SERVER_ROUTES.includes(route)) lastTab = tabPath('circle');
   currentPath = path;
-  if (TABS[route]) lastTab = TAB_SECTIONS[route] ? path : route;
   const sections = TAB_SECTIONS[route];
   if (sections && getSetting(sections.setting) !== params[0]) setSetting(sections.setting, params[0]).catch(console.error);
 
@@ -134,6 +185,8 @@ async function renderRoute({ force = false } = {}) {
   if (token !== renderToken) return;
   const node = swiped ? swiped.node : await renderPage(route, { back: lastTab, params, query });
   if (token !== renderToken) return; // a newer navigation won the race
+  layOutExactly(node, changed ? savedScroll({ ...entry, path, isTab: Boolean(tabOf(path)) }) : viewEl.scrollTop);
+  if (viewEl.firstElementChild !== node) rememberHeights(viewEl.firstElementChild);
   viewEl.replaceChildren(node);
   viewEl.style.cssText = ''; // end of a swipe: drop the drag offset now that the new page is in
   document.body.dataset.route = route;
@@ -152,6 +205,7 @@ async function renderRoute({ force = false } = {}) {
     if (a.dataset.route === lastTab.split('/')[0]) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
+  prepareNeighbours();
   // Arrow / Page keys scroll the focused element: the view, unless the page focused a field.
   if (matchMedia('(pointer: fine)').matches && !viewEl.contains(document.activeElement)) viewEl.focus({ preventScroll: true });
   document.title = TABS[route] || route === 'settings' ? `${t(`nav.${route}`)} · Cinedex` : 'Cinedex';
@@ -182,14 +236,16 @@ function enableTabSwipe() {
     inner.style.transform = `translateY(${-tabScroll(path)}px)`;
     document.body.append(frame);
     const peer = { path, frame, node: null };
-    const [route, ...params] = path.split('/');
-    // render() may return a node or a promise (Add renders synchronously).
-    Promise.resolve(ROUTES[route].render({ back: path, params, query: new URLSearchParams() })).then((node) => {
+    const show = (node) => {
       if (g.peer !== peer) return;
       peer.node = node;
+      layOutExactly(node, tabScroll(path));
       inner.append(node);
-    }).catch((err) => console.error('Swipe pre-render failed', err)); // release falls back to a normal render
+    };
     g.peer = peer;
+    const page = tabPage(path); // a node when it is ready, otherwise a promise
+    if (page instanceof Node) show(page);
+    else page.then(show).catch((err) => console.error('Swipe pre-render failed', err)); // release falls back to a normal render
   };
   const place = (g, dx) => {
     viewEl.style.transform = `translateX(${dx}px)`;

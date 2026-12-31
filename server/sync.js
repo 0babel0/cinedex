@@ -15,6 +15,13 @@ const KINDS = {
   list: { valid: isListId, clean: (raw) => { const v = sanitizeList(raw); return v && orderedList(v); }, max: MAX_LISTS },
 };
 
+const known = (item) => (item.seasonRuntimes || []).filter(Boolean).length;
+
+/** The same version of a show, with season lengths found since: they are not an edit, so the date is the same. */
+function addsRuntimes(current, data) {
+  return known(data) > known(current) && JSON.stringify({ ...current, seasonRuntimes: data.seasonRuntimes }) === JSON.stringify(data);
+}
+
 export function createSync(db) {
   const q = {
     get: db.prepare('SELECT * FROM entries WHERE user_id = ? AND kind = ? AND id = ?'),
@@ -46,6 +53,10 @@ export function createSync(db) {
     if (json?.length > MAX_SIZE) return 'rejected';
 
     const current = q.get.get(userId, change.kind, change.id);
+    if (current?.data && data && current.updated_at === updatedAt && addsRuntimes(JSON.parse(current.data), data)) {
+      q.put.run(userId, change.kind, change.id, json, updatedAt, q.next.get().seq);
+      return 'ok';
+    }
     if (current && current.updated_at >= updatedAt) return current.data === json ? 'ok' : 'stale';
     if (data && !current?.data && q.count.get(userId, change.kind).n >= kind.max) return 'rejected';
     q.put.run(userId, change.kind, change.id, json, updatedAt, q.next.get().seq);

@@ -36,12 +36,17 @@ export function keepScrollFor(path) {
   if (shown) memory.entries[entryKey({ idx: shown.idx, path })] = viewEl.scrollTop;
 }
 
+/** Position where this page will be shown. */
+export function savedScroll(page) {
+  const known = page.isNew ? undefined : memory.entries[entryKey(page)];
+  return known ?? (page.isTab ? tabScroll(page.path) : 0);
+}
+
 /** Call once a page is in the view. page: { path, idx, isTab, isNew } (isNew: not a "back"). */
 export function restoreScroll(page) {
   restoring?.stop();
   shown = page;
-  const known = page.isNew ? undefined : memory.entries[entryKey(page)];
-  scrollToWhenReady(known ?? (page.isTab ? tabScroll(page.path) : 0));
+  scrollToWhenReady(savedScroll(page));
 }
 
 /** Scrolls to y, waiting for content that is still loading unless the user takes over. */
