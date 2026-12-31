@@ -1,16 +1,41 @@
 name: Publish the server image
 
-# Runs for version tags only (v2.0.0…).
+# A new APP_VERSION on main builds the image, then tags the commit (v2.0.0…).
+# Does nothing when the tag already exists.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: [js/version.js, .github/workflows/server.yml]
+  workflow_dispatch:
+
+concurrency: server-image
 
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      full: ${{ steps.version.outputs.full }}
+      major: ${{ steps.version.outputs.major }}
+      new: ${{ steps.version.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        run: |
+          version=$(sed -nE "s/.*APP_VERSION = '([0-9]+\.[0-9]+\.[0-9]+)'.*/\1/p" js/version.js)
+          test -n "$version"
+          new=true
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version"; then new=false; fi
+          echo "full=$version" >> "$GITHUB_OUTPUT"
+          echo "major=${version%%.*}" >> "$GITHUB_OUTPUT"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
+
   image:
+    needs: version
+    if: needs.version.outputs.new == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -30,8 +55,8 @@ jobs:
         with:
           images: ghcr.io/${{ github.repository_owner }}/cinedex-server
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}
+            type=raw,value=${{ needs.version.outputs.full }}
+            type=raw,value=${{ needs.version.outputs.major }}
       - uses: docker/build-push-action@v6
         with:
           context: .
@@ -40,3 +65,7 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+      # Last, so that a failed build can simply be run again.
+      - run: git tag "v$VERSION" && git push origin "v$VERSION"
+        env:
+          VERSION: ${{ needs.version.outputs.full }}

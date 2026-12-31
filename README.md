@@ -220,7 +220,8 @@ python3 -m http.server 8000
   `api.themoviedb.org` and `image.tmdb.org` are contacted (checked by the tests).
 - Tests (Node 22.13+; Playwright has to be installed for the end-to-end ones, TMDB is simulated):
   `node --test tests/*.test.mjs` and `node --test tests/*.e2e.mjs`.
-- A `v*` tag publishes the server image (`.github/workflows/server.yml`).
+- A new `APP_VERSION` on `main` publishes the server image and tags the commit
+  (`.github/workflows/server.yml`).
 - App icons: edit `icons/icon.svg` (full-bleed square on the manifest background color, mark inside the
   maskable safe zone) and export the PNGs with a renderer that keeps transparency. `assets/mark.svg`
   (same framing, no background) is the splash logo.
