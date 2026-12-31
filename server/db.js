@@ -33,8 +33,9 @@ const MIGRATIONS = [`
     PRIMARY KEY (user_id, kind, id)
   );
   CREATE UNIQUE INDEX entries_seq ON entries (user_id, seq);
-  CREATE TABLE counter (seq INTEGER NOT NULL);
-  INSERT INTO counter VALUES (0);
+  -- epoch changes in every backup copy: devices notice when one is restored (see sync.js).
+  CREATE TABLE counter (seq INTEGER NOT NULL, epoch TEXT NOT NULL);
+  INSERT INTO counter VALUES (0, lower(hex(randomblob(8))));
   -- Public link of a list: at most one.
   CREATE TABLE links (
     token TEXT PRIMARY KEY,
@@ -87,6 +88,9 @@ export function backup(db, dataDir, day = new Date().toISOString().slice(0, 10))
     const partial = `${file}.tmp`;
     fs.rmSync(partial, { force: true });
     db.prepare('VACUUM INTO ?').run(partial);
+    const copy = new DatabaseSync(partial);
+    copy.exec('UPDATE counter SET epoch = lower(hex(randomblob(8)))');
+    copy.close();
     fs.renameSync(partial, file);
   }
   const old = fs.readdirSync(dir).filter((f) => /^cinedex-\d{4}-\d{2}-\d{2}\.db$/.test(f)).sort().slice(0, -KEEP);

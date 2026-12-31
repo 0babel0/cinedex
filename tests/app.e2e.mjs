@@ -7,7 +7,7 @@ let browser; let site;
 before(async () => { [browser, site] = await Promise.all([chromium.launch(), serveSite()]); });
 after(async () => { await browser.close(); site.close(); });
 
-const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, animations: 'disabled' });
 
 describe('app without a server', { concurrency: true }, () => {
 

@@ -17,6 +17,7 @@ const DEFAULTS = {
   listLinks: {},       // short links: list id → token
   serverTmdbKey: '',   // TMDB key handed by the server; the personal key wins
   syncCursor: 0,
+  syncEpoch: '',       // copy of the server's database the cursor belongs to
   lastSyncAt: null,    // ISO-8601
 };
 

@@ -4,7 +4,11 @@
 import { before, after, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium, phone, serveSite, seedV1, item, TMDB_KEY } from './helpers.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { startServer, INVITE } from './server-helper.mjs';
+import { backup } from '../server/db.js';
 
 const ADDRESS = 'https://cinedex.example.com';
 let browser; let site; let server; let options;
@@ -15,7 +19,7 @@ before(async () => {
 });
 after(async () => { await browser.close(); site.close(); await server.stop(); });
 
-const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${name}.png` });
+const shot = (page, name) => process.env.SHOTS && page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, animations: 'disabled' });
 
 /** A device whose requests to ADDRESS reach getServer(); no answer when it returns null. */
 async function device(getServer = () => server, contextOptions) {
@@ -134,6 +138,31 @@ test('large diary: sent and received in several requests', async () => {
   await Promise.all([a, b].map((d) => d.context.close()));
 });
 
+test('backup restored on the server: the device sends back what the copy misses', async () => {
+  let own = await startServer(options);
+  const a = await device(() => own);
+  await seedV1(a.page, site.url, [item('movie:1'), item('movie:2')]);
+  await connect(a.page, 'Restored', { register: true });
+  await synced(a.page);
+  const copy = fs.readFileSync(backup(own.db, own.dir));
+  await edit(a.page, 'movie:1', { rating: 5 });
+  await a.page.evaluate(() => import('./js/lists.js').then((m) => m.createList({ name: 'Récente' })));
+  await sync(a.page);
+
+  await own.stop();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cinedex-'));
+  fs.writeFileSync(path.join(dir, 'cinedex.db'), copy);
+  own = await startServer({ ...options, dir });
+  await sync(a.page);
+  const entries = own.db.prepare('SELECT id, data FROM entries').all().map((e) => JSON.parse(e.data));
+  assert.equal(entries.find((e) => e.id === 'movie:1').rating, 5);
+  assert.ok(entries.some((e) => e.name === 'Récente'));
+  assert.deepEqual(await items(a.page), { 'movie:1': 5, 'movie:2': 4 });
+  assert.deepEqual(a.errors, []);
+  await a.context.close();
+  await own.stop();
+});
+
 test('server stopped, then session closed from elsewhere: the app goes on', async () => {
   let up = true;
   const a = await device(() => (up ? server : null));
@@ -216,7 +245,7 @@ test('circle: short link, sending to a member, member page, following', async ()
 
   // Sent to a member, then edited: they read the new version.
   await share('Envoyer à des membres');
-  await owner.page.locator('.choice.check', { hasText: 'Dominique' }).click();
+  await owner.page.locator('.choice.tick', { hasText: 'Dominique' }).click();
   await shot(owner.page, 'share-members');
   await owner.page.getByRole('button', { name: 'Valider' }).click();
   await owner.page.getByText('Destinataires mis à jour').waitFor();

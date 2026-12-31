@@ -124,7 +124,7 @@ export async function pickDialog(title, options, selected, { confirmLabel = 'OK'
   const boxes = options.map((o) => h('input', { type: 'checkbox', checked: selected.includes(o.value) }));
   const answer = await openDialog(
     h('h2', { text: title }),
-    h('div', { class: 'choices' }, options.map((o, i) => h('label', { class: 'choice check' }, boxes[i], h('span', { text: o.label })))),
+    h('div', { class: 'choices' }, options.map((o, i) => h('label', { class: 'choice tick' }, boxes[i], h('span', { text: o.label })))),
     h('div', { class: 'row end' },
       h('button', { class: 'btn ghost', value: '', text: cancelLabel }),
       h('button', { class: 'btn primary', value: 'ok', text: confirmLabel })));

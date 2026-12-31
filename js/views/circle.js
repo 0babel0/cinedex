@@ -24,7 +24,7 @@ const empty = (text) => h('div', { class: 'empty' }, h('p', { text }));
 /** Draws what the device knows, then again with the answer of the server. */
 function refreshing(draw, refresh) {
   const box = h('div', {}, draw());
-  const note = h('p', { class: 'status', role: 'status' });
+  const note = h('p', { class: 'status fold', role: 'status' });
   refresh().then((fresh) => box.replaceChildren(draw(fresh)), (err) => { note.textContent = serverErrorText(err); });
   return h('div', {}, note, box);
 }

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
 import { startServer, INVITE } from './server-helper.mjs';
 import { backup } from '../server/db.js';
 
@@ -28,7 +29,12 @@ let n = 0;
 async function member(name = `user${++n}`) {
   const { body } = await s.call('POST', '/api/register', { username: name, password: 'correct horse', invite: INVITE, device: 'Test' });
   const call = (method, url, data) => s.call(method, url, data, body.token);
-  return { ...body.user, token: body.token, call, sync: async (changes = [], cursor = 0) => (await call('POST', '/api/sync', { cursor, changes })).body };
+  return { ...body.user, token: body.token, call, 
+    async sync(changes = [], cursor = 0, epoch = this.epoch) {
+      const { body: answer } = await call('POST', '/api/sync', { cursor, epoch, changes });
+      this.epoch = answer.epoch;
+      return answer;
+    } };
 }
 
 test('accounts: invitation, login, devices, password, deletion', async () => {
@@ -115,7 +121,8 @@ test('sync: clocks ahead, invalid entries, pages, restored database', async () =
   const first = await many.sync();
   const second = await many.sync([], first.cursor);
   assert.deepEqual([first.changes.length, first.more, second.changes.length, second.more], [500, true, 100, false]);
-  const restored = await many.sync([], 1e9);
+  assert.equal(second.reset, false);
+  const restored = await many.sync([], second.cursor, 'another copy');
   assert.deepEqual([restored.reset, restored.changes.length], [true, 500]);
   assert.equal((await many.call('POST', '/api/sync', { changes: Array(501).fill(null) })).status, 413);
 });
@@ -230,5 +237,9 @@ test('command line and backups', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cinedex-backup-'));
   for (let day = 1; day <= 9; day++) backup(s.db, dir, `2026-01-0${day}`);
   assert.deepEqual(fs.readdirSync(path.join(dir, 'backups')).length, 7);
+  const copy = new DatabaseSync(path.join(dir, 'backups', 'cinedex-2026-01-09.db'));
+  const epoch = (db) => db.prepare('SELECT epoch FROM counter').get().epoch;
+  assert.notEqual(epoch(copy), epoch(s.db), 'a restored copy can be told apart');
+  copy.close();
   fs.rmSync(dir, { recursive: true });
 });

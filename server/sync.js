@@ -22,7 +22,7 @@ export function createSync(db) {
       ON CONFLICT DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at, seq = excluded.seq`),
     count: db.prepare('SELECT count(*) AS n FROM entries WHERE user_id = ? AND kind = ? AND data IS NOT NULL'),
     since: db.prepare('SELECT * FROM entries WHERE user_id = ? AND seq > ? ORDER BY seq LIMIT ?'),
-    current: db.prepare('SELECT seq FROM counter'),
+    current: db.prepare('SELECT seq, epoch FROM counter'),
     next: db.prepare('UPDATE counter SET seq = seq + 1 RETURNING seq'),
     unlink: db.prepare('DELETE FROM links WHERE owner_id = ? AND list_id = ?'),
     unshare: db.prepare('DELETE FROM received WHERE owner_id = ? AND list_id = ?'),
@@ -58,14 +58,15 @@ export function createSync(db) {
 
   return {
     /**
-     * body: { cursor, changes: [{ kind, id, updatedAt, data | null }] }.
-     * Answer: { cursor, more, reset, changes, rejected: ["kind:id"], links: { listId: token } }.
+     * body: { cursor, epoch, changes: [{ kind, id, updatedAt, data | null }] }.
+     * Answer: { cursor, more, reset, epoch, changes, rejected: ["kind:id"], links: { listId: token } }.
      */
     sync(user, body) {
       let cursor = Number.isSafeInteger(body?.cursor) && body.cursor >= 0 ? body.cursor : 0;
-      // Further than this database has ever been: it was restored from a backup. Start again from
-      // the beginning, and let the device know that it has to send everything too.
-      const reset = cursor > q.current.get().seq;
+      // This device was following another copy of the database: a backup has been restored. Start
+      // again from the beginning, and let the device know that it has to send everything too.
+      const { epoch } = q.current.get();
+      const reset = cursor > 0 && body.epoch !== epoch;
       if (reset) cursor = 0;
       const incoming = Array.isArray(body?.changes) ? body.changes : [];
       if (incoming.length > MAX_CHANGES) throw new ApiError(413, 'too_many_changes');
@@ -85,6 +86,7 @@ export function createSync(db) {
           cursor: rows.at(-1)?.seq ?? cursor,
           more: rows.length === PAGE,
           reset,
+          epoch,
           changes: [...winners, ...rows].map(toChange),
           rejected,
           links: Object.fromEntries(q.links.all(user.id).map((l) => [l.list_id, l.token])),

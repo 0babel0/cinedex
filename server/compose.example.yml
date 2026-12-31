@@ -1,0 +1,37 @@
+# Cinedex server behind an existing Traefik, which takes care of HTTPS.
+# Settings go in a .env file next to this one (see .env.example).
+name: cinedex
+
+services:
+  cinedex:
+    image: ghcr.io/0babel0/cinedex-server:2
+    restart: unless-stopped
+    environment:
+      PUBLIC_URL: https://${CINEDEX_HOST:?}
+      INVITE_CODE: ${INVITE_CODE:-}
+      TMDB_TOKEN: ${TMDB_TOKEN:-}
+      APP_URL: ${APP_URL:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
+      TRUST_PROXY: "true" # the address of the visitor comes from Traefik
+    volumes:
+      - data:/data
+    networks:
+      - proxy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:-traefik}
+      traefik.http.routers.cinedex.rule: Host(`${CINEDEX_HOST:?}`)
+      traefik.http.routers.cinedex.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.cinedex.tls: "true"
+      traefik.http.services.cinedex.loadbalancer.server.port: "8080"
+
+volumes:
+  data:
+
+networks:
+  proxy:
+    name: ${TRAEFIK_NETWORK:-traefik}
+    external: true

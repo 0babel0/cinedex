@@ -86,15 +86,16 @@ async function run() {
   let rejected = 0;
   for (let more = true; more;) {
     const pending = await nextChanges();
-    const answer = await call('POST', 'sync', { cursor: getSetting('syncCursor'), changes: pending.changes });
+    const answer = await call('POST', 'sync', { cursor: getSetting('syncCursor'), epoch: getSetting('syncEpoch'), changes: pending.changes });
     if (!stillHere()) return; // disconnected meanwhile
     if (answer.reset) {
-      // The server went back in time (restored backup): send it everything before reading it again.
+      // A backup was restored on the server: send it everything before reading it again.
       await setSetting('syncCursor', 0);
       await queueEverything();
       continue;
     }
     if (await applyAnswer(answer, pending.entries)) changed = true;
+    if (answer.epoch !== getSetting('syncEpoch')) await setSetting('syncEpoch', answer.epoch);
     await setSetting('syncCursor', answer.cursor);
     rejected += answer.rejected.length;
     if (JSON.stringify(answer.links) !== JSON.stringify(getSetting('listLinks'))) await setSetting('listLinks', answer.links);

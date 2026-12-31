@@ -501,7 +501,7 @@ select.field {
 .dialog .field { margin-bottom: 18px; }
 .choices { display: grid; gap: 4px; margin: 0 -8px 12px; max-height: 50vh; overflow-y: auto; }
 .choice {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  display: grid; align-content: center; gap: 2px;
   min-height: 48px; padding: 8px; border: 0; border-radius: 10px;
   background: none; text-align: left; font-weight: 600; cursor: pointer;
 }
@@ -683,6 +683,9 @@ body:has(.actions) .toasts { bottom: calc(var(--tabbar-h) + env(safe-area-inset-
 /* ---------- Server, circle ---------- */
 .server-form { display: grid; gap: 14px; }
 .server-form > * { margin: 0; }
+.server-form .segmented, .server-form .btn { justify-self: start; }
+.server-card .segmented + .small { margin-top: 8px; }
+.status:empty.fold { display: none; }
 .server-card h3 { font-size: .9rem; margin: 14px 0 8px; }
 .devices { list-style: none; margin: 0 0 12px; padding: 0; }
 .avatar {
@@ -696,5 +699,6 @@ body:has(.actions) .toasts { bottom: calc(var(--tabbar-h) + env(safe-area-inset-
 .row-item.with-comment .result { flex: 1 0 100%; }
 .comment { flex: 1 0 100%; margin: -4px 0 12px 58px; overflow-wrap: anywhere; }
 .comment p { margin: 0 0 4px; white-space: pre-line; }
-.choice.check { justify-content: flex-start; }
-.choice.check input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+.choice .small { font-weight: 400; }
+.choice.tick { display: flex; align-items: center; gap: 12px; }
+.choice.tick input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
